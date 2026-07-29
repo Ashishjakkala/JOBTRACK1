@@ -1,6 +1,6 @@
-
 🎯 Project Name
-JobTrack – Smart Job Application Tracker & Career Assistant
+JobTrack – Smart Job Application Tracker \& Career Assistant.
+
 
 
 📝 Problem Statement
@@ -15,25 +15,22 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 
 🚀 Major Features
 
- 1. User Authentication
-
-* Secure Login & Registration
+1. User Authentication
+* Secure Login \& Registration
 * Google OAuth
 * JWT Authentication
 * User Profile Management
 
 
 
- 2. Gmail Integration
-
+2. Gmail Integration
 * Connect Gmail Account
 * Automatic Email Synchronization
 * Background Email Fetching
 
 
 
- 3. Smart Email Processing
-
+3. Smart Email Processing
 * Detect Job-related Emails
 * Extract Company Name
 * Extract Job Role
@@ -43,26 +40,24 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 
 
 
- 4. Application Tracker
-
+4. Application Tracker
 * Track All Applications
 * Update Status
-* Search & Filter
+* Search \& Filter
 * Timeline View
 * Notes Management
 
 
 
- 5. Job Discovery
-
+5. Job Discovery
 * Search Jobs
 * Filter Jobs
 * Save Jobs
 * Track Interesting Jobs
 
 
- 6. AI Interview Preparation
 
+6. AI Interview Preparation
 * AI-generated Interview Questions
 * Company Information
 * Interview Notes
@@ -70,8 +65,7 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 
 
 
-7. Dashboard & Analytics
-
+7. Dashboard \& Analytics
 * Total Applications
 * Response Rate
 * Interview Rate
@@ -79,16 +73,17 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 * Application Statistics
 
 
- 8. Background Automation
 
+8. Background Automation
 * Automatic Gmail Synchronization
 * Email Processing
-* Notifications & Reminders
+* Notifications \& Reminders
 
 
- 🛠️ Technology Stack
 
- Frontend
+🛠️ Technology Stack
+
+Frontend
 
 * React.js
 * JavaScript
@@ -96,7 +91,8 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 * Axios
 
 
- Backend
+
+Backend
 
 * Django
 * Django REST Framework
@@ -104,22 +100,24 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 
 
 
- Database
+Database
 
 * MySQL
 
 
- Background Processing
+
+Background Processing
 
 * Celery
 * Redis
 
 
 
- Authentication
+Authentication
 
 * Google OAuth
 * JWT Authentication
+
 
 
 # 🔗 APIs Used
@@ -149,22 +147,23 @@ It also provides job search, interview preparation, analytics, and scheduling fe
 # 📌 Project Workflow
 
 User Login
-      ↓
+↓
 Connect Gmail
-      ↓
+↓
 Fetch Emails
-      ↓
+↓
 Parse Emails
-      ↓
-Extract Company & Role
-      ↓
+↓
+Extract Company \& Role
+↓
 Create Application
-      ↓
+↓
 Track Status
-      ↓
-Dashboard & Analytics
-      ↓
+↓
+Dashboard \& Analytics
+↓
 Interview Preparation
+
 
 
 Unique Selling Points (USP)
@@ -177,4 +176,5 @@ Unique Selling Points (USP)
 * Automated background synchronization using Celery and Redis.
 
 Summary:
- "JobTrack is a smart job application tracking platform that helps job seekers manage their entire job search in one place. Instead of manually tracking applications across different job portals and emails, users connect their Gmail account through Google OAuth. The system automatically fetches job-related emails using the Gmail API, extracts details like company name, role, and application status, and updates the application tracker. It also integrates the Adzuna API for job discovery, the Google Calendar API for interview scheduling, and the Gemini API to generate interview preparation questions. The application is built using React, Django REST Framework, MySQL, Celery, and Redis, providing an automated and user-friendly career management platform."
+"JobTrack is a smart job application tracking platform that helps job seekers manage their entire job search in one place. Instead of manually tracking applications across different job portals and emails, users connect their Gmail account through Google OAuth. The system automatically fetches job-related emails using the Gmail API, extracts details like company name, role, and application status, and updates the application tracker. It also integrates the Adzuna API for job discovery, the Google Calendar API for interview scheduling, and the Gemini API to generate interview preparation questions. The application is built using React, Django REST Framework, MySQL, Celery, and Redis, providing an automated and user-friendly career management platform."
+
