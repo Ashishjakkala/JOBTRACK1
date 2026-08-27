@@ -1,0 +1,590 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap');
+
+@import "tailwindcss";
+
+
+/* =========================================================
+   THEME
+   ========================================================= */
+
+@theme {
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Source Sans 3', -apple-system, "Segoe UI", sans-serif;
+
+  --color-navy: #1B2A4A;
+  --color-navy-hover: #14213A;
+
+  --color-gold: #B8925A;
+  --color-gold-light: #F1E6D2;
+
+  --color-ivory: #FFFFFF;
+
+  --color-ink: #2A2622;
+  --color-ink-muted: #7A7266;
+
+  --color-hairline: #E3DACB;
+
+  --color-danger: #8B3A3A;
+  --color-danger-bg: #FBEFEF;
+}
+
+
+/* =========================================================
+   BASE
+   ========================================================= */
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+
+  background: #ffffff;
+  color: var(--color-ink);
+
+  font-family: var(--font-sans);
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+}
+
+
+/* =========================================================
+   TOPBAR SEARCH AREA
+   ========================================================= */
+
+.topbar {
+  position: relative;
+  z-index: 1000;
+
+  overflow: visible;
+}
+
+.topbar-left {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+
+  min-width: 0;
+
+  overflow: visible;
+}
+
+
+/* =========================================================
+   SEARCH WRAPPER
+   ========================================================= */
+
+.topbar-search-wrapper {
+  position: relative;
+
+  width: 450px;
+  max-width: 100%;
+
+  z-index: 10000;
+
+  overflow: visible;
+}
+
+
+/* =========================================================
+   SEARCH BOX
+   ========================================================= */
+
+.topbar-search-wrapper .topbar-search {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+
+  width: 100%;
+  height: 48px;
+
+  box-sizing: border-box;
+
+  gap: 9px;
+
+  padding: 0 12px 0 14px;
+
+  background: #ffffff;
+
+  border: 1px solid var(--jt-border, #e1e5e1);
+
+  border-radius: 10px;
+
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+
+.topbar-search-wrapper .topbar-search:focus-within {
+  border-color: var(--jt-accent, #0f9f8f);
+
+  box-shadow:
+    0 0 0 3px rgba(15, 159, 143, 0.08);
+}
+
+
+/* =========================================================
+   SEARCH ICON
+   ========================================================= */
+
+.topbar-search-wrapper .topbar-search > svg {
+  flex-shrink: 0;
+
+  color: #858b85;
+}
+
+
+/* =========================================================
+   SEARCH INPUT
+   ========================================================= */
+
+.topbar-search-wrapper .topbar-search input {
+  flex: 1;
+
+  width: 100%;
+  min-width: 0;
+
+  padding: 0;
+
+  border: 0;
+  outline: 0;
+
+  background: transparent;
+
+  color: #252925;
+
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.topbar-search-wrapper .topbar-search input::placeholder {
+  color: #858b85;
+}
+
+.topbar-search-wrapper .topbar-search input:focus {
+  outline: none;
+}
+
+
+/* =========================================================
+   CLEAR SEARCH BUTTON
+   ========================================================= */
+
+.topbar-search-clear {
+  width: 25px;
+  height: 25px;
+
+  min-width: 25px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 0;
+
+  border: 0;
+  border-radius: 50%;
+
+  background: transparent;
+
+  color: #858b85;
+
+  cursor: pointer;
+
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.topbar-search-clear:hover {
+  background: #eeeeea;
+  color: #252925;
+}
+
+
+/* =========================================================
+   SEARCH SUGGESTIONS DROPDOWN
+   ========================================================= */
+
+.topbar-search-suggestions {
+  position: absolute;
+
+  top: calc(100% + 8px);
+  left: 0;
+
+  width: 100%;
+
+  max-height: 420px;
+
+  display: flex;
+  flex-direction: column;
+
+  box-sizing: border-box;
+
+  padding: 6px;
+
+  background: #ffffff;
+
+  border: 1px solid var(--jt-border, #e1e5e1);
+
+  border-radius: 12px;
+
+  box-shadow:
+    0 18px 40px rgba(25, 35, 30, 0.14),
+    0 5px 15px rgba(25, 35, 30, 0.07);
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  z-index: 10001;
+
+  animation: searchDropdownIn 140ms ease-out;
+}
+
+
+/* =========================================================
+   SEARCH DROPDOWN ANIMATION
+   ========================================================= */
+
+@keyframes searchDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+/* =========================================================
+   SEARCH SCROLLBAR
+   ========================================================= */
+
+.topbar-search-suggestions::-webkit-scrollbar {
+  width: 5px;
+}
+
+.topbar-search-suggestions::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.topbar-search-suggestions::-webkit-scrollbar-thumb {
+  background: #d4dad5;
+  border-radius: 10px;
+}
+
+
+/* =========================================================
+   SEARCH SUGGESTION ITEM
+   ========================================================= */
+
+.topbar-search-suggestion {
+  width: 100%;
+  min-height: 56px;
+
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+
+  gap: 12px;
+
+  box-sizing: border-box;
+
+  padding: 9px 10px;
+
+  margin: 0;
+
+  border: 0;
+  border-radius: 8px;
+
+  background: transparent;
+
+  color: inherit;
+
+  text-align: left;
+
+  font-family: inherit;
+
+  cursor: pointer;
+
+  appearance: none;
+
+  transition:
+    background-color 140ms ease,
+    transform 100ms ease;
+}
+
+.topbar-search-suggestion:hover {
+  background: #f4f7f5;
+}
+
+.topbar-search-suggestion:active {
+  transform: scale(0.995);
+}
+
+.topbar-search-suggestion:focus-visible {
+  outline: 2px solid var(--jt-accent, #0f9f8f);
+  outline-offset: -2px;
+}
+
+
+/* =========================================================
+   SUGGESTION ICON
+   ========================================================= */
+
+.topbar-search-suggestion-icon {
+  width: 35px;
+  height: 35px;
+
+  min-width: 35px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  box-sizing: border-box;
+
+  border-radius: 9px;
+
+  background: #edf8f6;
+
+  color: var(--jt-accent, #0f9f8f);
+}
+
+
+/* =========================================================
+   SUGGESTION CONTENT
+   ========================================================= */
+
+.topbar-search-suggestion-content {
+  flex: 1;
+
+  min-width: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  justify-content: center;
+
+  gap: 2px;
+}
+
+
+/* =========================================================
+   SUGGESTION TITLE
+   ========================================================= */
+
+.topbar-search-suggestion-title {
+  display: block;
+
+  margin: 0;
+
+  overflow: hidden;
+
+  color: #252925;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  line-height: 18px;
+
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+/* =========================================================
+   SUGGESTION DESCRIPTION
+   ========================================================= */
+
+.topbar-search-suggestion-description {
+  display: block;
+
+  margin: 0;
+
+  overflow: hidden;
+
+  color: #858b85;
+
+  font-size: 11px;
+  font-weight: 400;
+
+  line-height: 16px;
+
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+/* =========================================================
+   NO SEARCH RESULTS
+   ========================================================= */
+
+.topbar-search-no-results {
+  width: 100%;
+
+  box-sizing: border-box;
+
+  padding: 18px 14px;
+
+  color: #858b85;
+
+  font-size: 12px;
+
+  line-height: 18px;
+
+  text-align: center;
+}
+
+
+/* =========================================================
+   DARK MODE
+   ========================================================= */
+
+html[data-theme="dark"] .topbar-search-wrapper .topbar-search {
+  background: #202522;
+
+  border-color: #303733;
+}
+
+html[data-theme="dark"] .topbar-search-wrapper .topbar-search:focus-within {
+  border-color: #19b5a5;
+
+  box-shadow:
+    0 0 0 3px rgba(25, 181, 165, 0.10);
+}
+
+html[data-theme="dark"] .topbar-search-wrapper .topbar-search > svg {
+  color: #8e9892;
+}
+
+html[data-theme="dark"] .topbar-search-wrapper .topbar-search input {
+  color: #f1f3f1;
+}
+
+html[data-theme="dark"] .topbar-search-wrapper .topbar-search input::placeholder {
+  color: #858e89;
+}
+
+
+/* =========================================================
+   DARK MODE - DROPDOWN
+   ========================================================= */
+
+html[data-theme="dark"] .topbar-search-suggestions {
+  background: #191d1b;
+
+  border-color: #303733;
+
+  box-shadow:
+    0 20px 45px rgba(0, 0, 0, 0.38),
+    0 5px 15px rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="dark"] .topbar-search-suggestion:hover {
+  background: #222825;
+}
+
+html[data-theme="dark"] .topbar-search-suggestion-icon {
+  background: #263d38;
+
+  color: #5fcfc0;
+}
+
+html[data-theme="dark"] .topbar-search-suggestion-title {
+  color: #f1f3f1;
+}
+
+html[data-theme="dark"] .topbar-search-suggestion-description {
+  color: #a4aaa5;
+}
+
+html[data-theme="dark"] .topbar-search-no-results {
+  color: #a4aaa5;
+}
+
+html[data-theme="dark"] .topbar-search-clear {
+  color: #9aa39e;
+}
+
+html[data-theme="dark"] .topbar-search-clear:hover {
+  background: #303733;
+
+  color: #f1f3f1;
+}
+
+html[data-theme="dark"] .topbar-search-suggestions::-webkit-scrollbar-thumb {
+  background: #3a443f;
+}
+
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 1100px) {
+  .topbar-search-wrapper {
+    width: 380px;
+  }
+}
+
+
+@media (max-width: 900px) {
+  .topbar-search-wrapper {
+    width: 320px;
+  }
+}
+
+
+@media (max-width: 700px) {
+  .topbar-search-wrapper {
+    width: 260px;
+  }
+
+  .topbar-search-suggestions {
+    max-height: 350px;
+  }
+}
+
+
+@media (max-width: 520px) {
+  .topbar-search-wrapper {
+    width: 220px;
+  }
+
+  .topbar-search-wrapper .topbar-search {
+    height: 44px;
+  }
+
+  .topbar-search-suggestion {
+    min-height: 52px;
+  }
+}
+
+/* =========================================================
+   GLOBAL WHITE BACKGROUND
+========================================================= */
+
+html,
+body,
+#root {
+  background: #ffffff !important;
+}
