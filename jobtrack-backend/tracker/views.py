@@ -5658,6 +5658,69 @@ def admin_dashboard(request):
     })
 
 
+
+# ============================================================
+# ADMIN - APPLICATIONS
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_applications(request):
+    """
+    Return all applications across the JobTrack platform.
+
+    Only JobTrack admins/staff can access this endpoint.
+    """
+
+    applications = (
+        Application.objects
+        .select_related("user", "selected_resume")
+        .order_by("-created_at")
+    )
+
+    application_data = []
+
+    for application in applications:
+
+        application_data.append({
+            "id": application.id,
+
+            "user": {
+                "id": application.user.id,
+                "username": application.user.username,
+                "email": application.user.email,
+                "first_name": application.user.first_name,
+                "last_name": application.user.last_name,
+            },
+
+            "company": application.company,
+            "role_title": application.role_title,
+            "status": application.status,
+            "status_display": application.get_status_display(),
+
+            "source": application.source,
+
+            "resume_url": application.resume_url,
+
+            "selected_resume": (
+                {
+                    "id": application.selected_resume.id,
+                    "name": str(application.selected_resume),
+                }
+                if application.selected_resume
+                else None
+            ),
+
+            "created_at": application.created_at,
+        })
+
+    return Response({
+        "count": len(application_data),
+        "applications": application_data,
+    })
+
+
+
 # ============================================================
 # ADMIN - USER MANAGEMENT
 # ============================================================

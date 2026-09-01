@@ -40,6 +40,8 @@ import ResumeATS from "./pages/ResumeATS";
 import ResumeBuilder from "./pages/ResumeBuilder";
 
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminUsers from "./pages/AdminUsers";
+import AdminApplications from "./pages/AdminApplications";
 
 import "./App.css";
 
@@ -71,7 +73,7 @@ function getStoredUser() {
    ADMIN ROUTE
    ========================================================= */
 
-function AdminRoute({ user }) {
+function AdminRoute({ user, page = "dashboard" }) {
   if (!user) {
     return <Navigate to="/" replace />;
   }
@@ -82,6 +84,10 @@ function AdminRoute({ user }) {
 
   if (!isAdmin) {
     return <Navigate to="/" replace />;
+  }
+
+  if (page === "users") {
+    return <AdminUsers />;
   }
 
   return <AdminDashboard />;
@@ -499,6 +505,21 @@ function AuthenticatedApp({
                 user={user}
               />
             }
+          />
+
+          <Route
+            path="/admin/users"
+            element={
+              <AdminRoute
+                user={user}
+                page="users"
+              />
+            }
+          />
+
+          <Route
+              path="/admin/applications"
+              element={<AdminApplications />}
           />
 
         </Routes>

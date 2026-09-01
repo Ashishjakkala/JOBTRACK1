@@ -14,6 +14,7 @@ from .views import (
     #admin
     #===================================
     admin_dashboard,
+    admin_applications,
     admin_users,
     admin_update_user_status,
     admin_update_user_role,
@@ -512,6 +513,12 @@ urlpatterns = [
         "admin/dashboard/",
         admin_dashboard,
         name="admin-dashboard"
+    ),
+
+    path(
+        "admin/applications/",
+        admin_applications,
+        name="admin-applications"
     ),
 
     path(

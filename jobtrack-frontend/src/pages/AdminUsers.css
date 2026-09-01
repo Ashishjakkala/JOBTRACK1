@@ -1,0 +1,739 @@
+/* ============================================================
+   ADMIN USERS PAGE
+============================================================ */
+
+.admin-users-page {
+  min-height: 100%;
+  padding: 28px 36px 48px;
+  box-sizing: border-box;
+  background: #f7f9fc;
+}
+
+
+/* ============================================================
+   HEADER
+============================================================ */
+
+.admin-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+
+
+.admin-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  margin-bottom: 8px;
+
+  color: #087f6b;
+
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+
+.admin-page-header h1 {
+  margin: 0;
+
+  color: #0b172f;
+
+  font-family: Georgia, "Times New Roman", serif;
+
+  font-size: 38px;
+  line-height: 1.1;
+}
+
+
+.admin-page-header p {
+  margin: 9px 0 0;
+
+  color: #70809a;
+
+  font-size: 15px;
+}
+
+
+.admin-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  padding: 11px 16px;
+
+  border: 1px solid #dce2ea;
+  border-radius: 10px;
+
+  background: #ffffff;
+
+  color: #263247;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  box-shadow: 0 2px 8px rgba(20, 32, 50, 0.04);
+}
+
+
+.admin-refresh-button:hover:not(:disabled) {
+  background: #f7fafc;
+}
+
+
+.admin-refresh-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+
+/* ============================================================
+   STATS
+============================================================ */
+
+.admin-user-stats {
+  display: grid;
+
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+
+  gap: 16px;
+
+  margin-bottom: 22px;
+}
+
+
+.admin-user-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  min-height: 108px;
+
+  padding: 20px;
+
+  box-sizing: border-box;
+
+  background: #ffffff;
+
+  border: 1px solid #e2e7ee;
+
+  border-radius: 14px;
+
+  box-shadow:
+    0 3px 14px rgba(20, 32, 50, 0.04);
+}
+
+
+.admin-stat-icon {
+  width: 42px;
+  height: 42px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  border-radius: 11px;
+
+  background: #eef5ff;
+
+  color: #2563eb;
+}
+
+
+.admin-stat-icon.active {
+  background: #e9faf4;
+  color: #009b78;
+}
+
+
+.admin-stat-icon.inactive {
+  background: #fff2f2;
+  color: #dc4a4a;
+}
+
+
+.admin-stat-icon.staff {
+  background: #f3efff;
+  color: #7054c7;
+}
+
+
+.admin-user-stat-card span {
+  display: block;
+
+  margin-bottom: 5px;
+
+  color: #75839a;
+
+  font-size: 13px;
+}
+
+
+.admin-user-stat-card strong {
+  display: block;
+
+  color: #101a2c;
+
+  font-size: 28px;
+
+  line-height: 1;
+}
+
+
+/* ============================================================
+   ALERTS
+============================================================ */
+
+.admin-alert {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  margin-bottom: 16px;
+
+  padding: 12px 15px;
+
+  border-radius: 10px;
+
+  font-size: 13px;
+  font-weight: 500;
+}
+
+
+.admin-alert.success {
+  background: #ecfaf5;
+
+  border: 1px solid #c8eee1;
+
+  color: #08775f;
+}
+
+
+.admin-alert.error {
+  background: #fff2f2;
+
+  border: 1px solid #f2cccc;
+
+  color: #b42e2e;
+}
+
+
+/* ============================================================
+   MAIN CARD
+============================================================ */
+
+.admin-users-card {
+  overflow: hidden;
+
+  background: #ffffff;
+
+  border: 1px solid #e1e6ed;
+
+  border-radius: 15px;
+
+  box-shadow:
+    0 5px 20px rgba(20, 32, 50, 0.045);
+}
+
+
+/* ============================================================
+   TOOLBAR
+============================================================ */
+
+.admin-users-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 20px;
+
+  padding: 21px 22px;
+
+  border-bottom: 1px solid #e8ecf1;
+}
+
+
+.admin-users-toolbar h2 {
+  margin: 0;
+
+  color: #172239;
+
+  font-size: 18px;
+}
+
+
+.admin-users-toolbar p {
+  margin: 4px 0 0;
+
+  color: #8994a6;
+
+  font-size: 12px;
+}
+
+
+.admin-user-search {
+  width: 300px;
+
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  padding: 10px 12px;
+
+  box-sizing: border-box;
+
+  background: #f9fafc;
+
+  border: 1px solid #dfe4eb;
+
+  border-radius: 9px;
+
+  color: #8994a6;
+}
+
+
+.admin-user-search:focus-within {
+  border-color: #16a085;
+
+  background: #ffffff;
+}
+
+
+.admin-user-search input {
+  width: 100%;
+
+  border: 0;
+  outline: 0;
+
+  background: transparent;
+
+  color: #273246;
+
+  font: inherit;
+
+  font-size: 13px;
+}
+
+
+.admin-user-search input::placeholder {
+  color: #9ca6b5;
+}
+
+
+/* ============================================================
+   TABLE
+============================================================ */
+
+.admin-users-table-wrap {
+  width: 100%;
+
+  overflow-x: auto;
+}
+
+
+.admin-users-table {
+  width: 100%;
+
+  min-width: 1050px;
+
+  border-collapse: collapse;
+}
+
+
+.admin-users-table th {
+  padding: 13px 17px;
+
+  background: #fafbfc;
+
+  border-bottom: 1px solid #e8ecf1;
+
+  color: #7c8799;
+
+  font-size: 11px;
+
+  font-weight: 700;
+
+  letter-spacing: 0.5px;
+
+  text-align: left;
+
+  white-space: nowrap;
+}
+
+
+.admin-users-table td {
+  padding: 16px 17px;
+
+  border-bottom: 1px solid #edf0f4;
+
+  vertical-align: middle;
+}
+
+
+.admin-users-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+
+.admin-users-table tbody tr:hover {
+  background: #fcfdfd;
+}
+
+
+/* ============================================================
+   USER CELL
+============================================================ */
+
+.admin-user-cell {
+  display: flex;
+
+  align-items: center;
+
+  gap: 11px;
+
+  min-width: 180px;
+}
+
+
+.admin-user-avatar {
+  width: 38px;
+  height: 38px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  border-radius: 50%;
+
+  background: #dff5ec;
+
+  color: #00896f;
+
+  font-size: 13px;
+  font-weight: 700;
+}
+
+
+.admin-user-cell strong {
+  display: block;
+
+  max-width: 190px;
+
+  overflow: hidden;
+
+  color: #1c2738;
+
+  font-size: 13px;
+
+  text-overflow: ellipsis;
+
+  white-space: nowrap;
+}
+
+
+.admin-user-cell span {
+  display: block;
+
+  margin-top: 3px;
+
+  color: #9aa4b2;
+
+  font-size: 11px;
+}
+
+
+/* ============================================================
+   OTHER CELLS
+============================================================ */
+
+.admin-email {
+  display: block;
+
+  max-width: 230px;
+
+  overflow: hidden;
+
+  color: #5f6d82;
+
+  font-size: 12px;
+
+  text-overflow: ellipsis;
+
+  white-space: nowrap;
+}
+
+
+.admin-number {
+  color: #263247;
+
+  font-size: 14px;
+
+  font-weight: 650;
+}
+
+
+/* ============================================================
+   BADGES
+============================================================ */
+
+.admin-badge,
+.admin-role,
+.admin-status {
+  display: inline-flex;
+
+  align-items: center;
+
+  gap: 5px;
+
+  white-space: nowrap;
+
+  font-size: 11px;
+
+  font-weight: 600;
+}
+
+
+.admin-badge.connected {
+  color: #078565;
+}
+
+
+.admin-badge.disconnected {
+  color: #9aa3b0;
+}
+
+
+.admin-status.active {
+  color: #078565;
+}
+
+
+.admin-status.inactive {
+  color: #c34b4b;
+}
+
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+
+  border-radius: 50%;
+
+  background: currentColor;
+}
+
+
+.admin-role.superuser {
+  color: #7955c7;
+}
+
+
+.admin-role.staff {
+  color: #2368b7;
+}
+
+
+.admin-role.user {
+  color: #778397;
+}
+
+
+/* ============================================================
+   ACTIONS
+============================================================ */
+
+.admin-action-buttons {
+  display: flex;
+
+  align-items: center;
+
+  gap: 7px;
+
+  white-space: nowrap;
+}
+
+
+.admin-action {
+  display: inline-flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 6px;
+
+  padding: 7px 9px;
+
+  border-radius: 7px;
+
+  font-family: inherit;
+
+  font-size: 11px;
+
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+
+.admin-action:disabled {
+  opacity: 0.5;
+
+  cursor: not-allowed;
+}
+
+
+.admin-action.danger {
+  border: 1px solid #f0d0d0;
+
+  background: #fff7f7;
+
+  color: #c33f3f;
+}
+
+
+.admin-action.danger:hover:not(:disabled) {
+  background: #fff0f0;
+}
+
+
+.admin-action.success {
+  border: 1px solid #ccebdd;
+
+  background: #f2fcf8;
+
+  color: #078565;
+}
+
+
+.admin-action.success:hover:not(:disabled) {
+  background: #e8faf3;
+}
+
+
+.admin-action.secondary {
+  border: 1px solid #dce1e8;
+
+  background: #ffffff;
+
+  color: #526078;
+}
+
+
+.admin-action.secondary:hover:not(:disabled) {
+  background: #f6f8fa;
+}
+
+
+/* ============================================================
+   LOADING / EMPTY
+============================================================ */
+
+.admin-users-loading,
+.admin-users-empty {
+  min-height: 300px;
+
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 10px;
+
+  color: #8994a6;
+}
+
+
+.admin-users-empty h3 {
+  margin: 3px 0 0;
+
+  color: #273246;
+
+  font-size: 17px;
+}
+
+
+.admin-users-empty p {
+  margin: 0;
+
+  font-size: 13px;
+}
+
+
+.admin-spin {
+  animation: admin-spin 0.9s linear infinite;
+}
+
+
+@keyframes admin-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+/* ============================================================
+   RESPONSIVE
+============================================================ */
+
+@media (max-width: 1100px) {
+  .admin-user-stats {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+@media (max-width: 700px) {
+
+  .admin-users-page {
+    padding: 22px 16px 35px;
+  }
+
+
+  .admin-page-header {
+    flex-direction: column;
+  }
+
+
+  .admin-page-header h1 {
+    font-size: 32px;
+  }
+
+
+  .admin-users-toolbar {
+    align-items: stretch;
+
+    flex-direction: column;
+  }
+
+
+  .admin-user-search {
+    width: 100%;
+  }
+
+
+  .admin-user-stats {
+    grid-template-columns: 1fr;
+  }
+
+}
