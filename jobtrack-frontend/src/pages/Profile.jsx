@@ -276,6 +276,47 @@ function Profile() {
             ...prev,
             ...res.data,
           }));
+
+          // Keep the navbar/topbar user information in sync.
+          // Profile.jsx updates the backend, localStorage, and then
+          // notifies Topbar.jsx so the displayed name changes immediately.
+          try {
+            const currentUser = JSON.parse(
+              localStorage.getItem("user") || "{}"
+            );
+
+            const updatedUser = {
+              ...currentUser,
+              ...res.data,
+              first_name: res.data.first_name ?? firstName,
+              last_name: res.data.last_name ?? lastName,
+            };
+
+            const displayName =
+              updatedUser.first_name || updatedUser.last_name
+                ? `${updatedUser.first_name || ""} ${
+                    updatedUser.last_name || ""
+                  }`.trim()
+                : updatedUser.username || updatedUser.email || "User";
+
+            updatedUser.name = displayName;
+
+            localStorage.setItem(
+              "user",
+              JSON.stringify(updatedUser)
+            );
+
+            window.dispatchEvent(
+              new CustomEvent("jobtrack-user-change", {
+                detail: updatedUser,
+              })
+            );
+          } catch (storageError) {
+            console.error(
+              "Unable to update saved user data:",
+              storageError
+            );
+          }
         }
 
         setSaved(true);
@@ -309,6 +350,44 @@ function Profile() {
             ...prev,
             ...res.data,
           }));
+
+          // Keep the navbar/topbar email and user data in sync.
+          try {
+            const currentUser = JSON.parse(
+              localStorage.getItem("user") || "{}"
+            );
+
+            const updatedUser = {
+              ...currentUser,
+              ...res.data,
+              email: res.data.email ?? email,
+            };
+
+            const displayName =
+              updatedUser.first_name || updatedUser.last_name
+                ? `${updatedUser.first_name || ""} ${
+                    updatedUser.last_name || ""
+                  }`.trim()
+                : updatedUser.username || updatedUser.email || "User";
+
+            updatedUser.name = displayName;
+
+            localStorage.setItem(
+              "user",
+              JSON.stringify(updatedUser)
+            );
+
+            window.dispatchEvent(
+              new CustomEvent("jobtrack-user-change", {
+                detail: updatedUser,
+              })
+            );
+          } catch (storageError) {
+            console.error(
+              "Unable to update saved user data:",
+              storageError
+            );
+          }
         }
 
         setEmailSaved(true);

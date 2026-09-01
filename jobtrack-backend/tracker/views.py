@@ -8,7 +8,7 @@ import razorpay
 from urllib.parse import urlencode
 
 
-
+from django.db import models
 from django.conf import settings
 from django.http import JsonResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
@@ -28,6 +28,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.permissions import IsAuthenticated
+from .permissions import IsJobTrackAdmin
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -2490,6 +2491,8 @@ def login(request):
             "email": user.email,
             "first_name": user.first_name,
             "last_name": user.last_name,
+            "is_staff": user.is_staff,
+            "is_superuser": user.is_superuser,
         }
     })
 
@@ -5581,3 +5584,522 @@ def payment_history(request):
         })
 
     return Response(data)
+
+
+
+#======================================================================================
+#Admin
+#=======================================================================================
+
+# ============================================================
+# ADMIN DASHBOARD
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_dashboard(request):
+    """
+    Platform-wide statistics for JobTrack administrators.
+    """
+
+    total_users = User.objects.count()
+
+    active_users = User.objects.filter(
+        is_active=True
+    ).count()
+
+    inactive_users = User.objects.filter(
+        is_active=False
+    ).count()
+
+    total_applications = Application.objects.count()
+
+    total_interviews = Application.objects.filter(
+        status="interview_scheduled"
+    ).count()
+
+    total_offers = Application.objects.filter(
+        status="offer"
+    ).count()
+
+    total_rejected = Application.objects.filter(
+        status="rejected"
+    ).count()
+
+    total_interested = Application.objects.filter(
+        status="interested"
+    ).count()
+
+    total_applied = Application.objects.filter(
+        status="applied"
+    ).count()
+
+    total_gmail_connections = GoogleCredential.objects.count()
+
+    return Response({
+        "users": {
+            "total": total_users,
+            "active": active_users,
+            "inactive": inactive_users,
+        },
+
+        "applications": {
+            "total": total_applications,
+            "interested": total_interested,
+            "applied": total_applied,
+            "interview_scheduled": total_interviews,
+            "offers": total_offers,
+            "rejected": total_rejected,
+        },
+
+        "gmail": {
+            "connected_accounts": total_gmail_connections,
+        },
+    })
+
+
+# ============================================================
+# ADMIN - USER MANAGEMENT
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_users(request):
+    """
+    Return all JobTrack users for administrators.
+    """
+
+    users = User.objects.all().order_by("-date_joined")
+
+    data = []
+
+    for user in users:
+        data.append({
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "is_active": user.is_active,
+            "is_staff": user.is_staff,
+            "is_superuser": user.is_superuser,
+            "date_joined": user.date_joined,
+
+            "application_count": Application.objects.filter(
+                user=user
+            ).count(),
+
+            "gmail_connected": GoogleCredential.objects.filter(
+                user=user
+            ).exists(),
+        })
+
+    return Response({
+        "count": len(data),
+        "users": data,
+    })
+
+# ============================================================
+# ADMIN - USER STATUS MANAGEMENT
+# ============================================================
+
+@api_view(["PATCH"])
+@permission_classes([IsJobTrackAdmin])
+def admin_update_user_status(request, user_id):
+    """
+    Activate or deactivate a JobTrack user.
+
+    Expected body:
+    {
+        "is_active": true
+    }
+    """
+
+    user = get_object_or_404(
+        User,
+        id=user_id
+    )
+
+    # --------------------------------------------------
+    # Validate request
+    # --------------------------------------------------
+
+    if "is_active" not in request.data:
+        return Response(
+            {
+                "detail": "is_active is required."
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    is_active = request.data.get("is_active")
+
+    if not isinstance(is_active, bool):
+        return Response(
+            {
+                "detail": "is_active must be true or false."
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # --------------------------------------------------
+    # Protect superusers
+    # --------------------------------------------------
+
+    if user.is_superuser:
+        return Response(
+            {
+                "detail": "Superuser accounts cannot be deactivated here."
+            },
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # --------------------------------------------------
+    # Update status
+    # --------------------------------------------------
+
+    user.is_active = is_active
+    user.save(update_fields=["is_active"])
+
+    return Response(
+        {
+            "detail": (
+                "User activated successfully."
+                if is_active
+                else "User deactivated successfully."
+            ),
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "is_active": user.is_active,
+            }
+        },
+        status=status.HTTP_200_OK
+    )
+
+# ============================================================
+# ADMIN - USER ROLE MANAGEMENT
+# ============================================================
+
+@api_view(["PATCH"])
+@permission_classes([IsJobTrackAdmin])
+def admin_update_user_role(request, user_id):
+    """
+    Promote or demote a user as a JobTrack administrator.
+
+    Expected body:
+    {
+        "is_staff": true
+    }
+    """
+
+    user = get_object_or_404(
+        User,
+        id=user_id
+    )
+
+    # --------------------------------------------------
+    # Validate request
+    # --------------------------------------------------
+
+    if "is_staff" not in request.data:
+        return Response(
+            {
+                "detail": "is_staff is required."
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    is_staff = request.data.get("is_staff")
+
+    if not isinstance(is_staff, bool):
+        return Response(
+            {
+                "detail": "is_staff must be true or false."
+            },
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    # --------------------------------------------------
+    # Protect superuser accounts
+    # --------------------------------------------------
+
+    if user.is_superuser:
+        return Response(
+            {
+                "detail": "Superuser roles cannot be changed here."
+            },
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # --------------------------------------------------
+    # Prevent admin from changing their own role
+    # --------------------------------------------------
+
+    if user.id == request.user.id:
+        return Response(
+            {
+                "detail": "You cannot change your own admin role."
+            },
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    # --------------------------------------------------
+    # Update staff/admin role
+    # --------------------------------------------------
+
+    user.is_staff = is_staff
+
+    user.save(
+        update_fields=["is_staff"]
+    )
+
+    return Response(
+        {
+            "detail": (
+                "User promoted to admin successfully."
+                if is_staff
+                else "User removed from admin role successfully."
+            ),
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "is_staff": user.is_staff,
+                "is_superuser": user.is_superuser,
+            }
+        },
+        status=status.HTTP_200_OK
+    )
+
+    # ============================================================
+# ADMIN - SUBSCRIPTION MANAGEMENT
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_subscriptions(request):
+    """
+    Return subscription and payment information
+    for JobTrack administrators.
+    """
+
+    subscriptions = (
+        Subscription.objects
+        .select_related("user")
+        .prefetch_related("payments")
+        .order_by("-created_at")
+    )
+
+    data = []
+
+    for subscription in subscriptions:
+
+        payments = list(
+            subscription.payments.all()
+        )
+
+        latest_payment = (
+            max(
+                payments,
+                key=lambda payment: payment.created_at
+            )
+            if payments
+            else None
+        )
+
+        data.append({
+            "id": subscription.id,
+
+            "user": {
+                "id": subscription.user.id,
+                "username": subscription.user.username,
+                "email": subscription.user.email,
+            },
+
+            "plan": subscription.plan,
+            "status": subscription.status,
+
+            "current_period_start": (
+                subscription.current_period_start
+            ),
+
+            "current_period_end": (
+                subscription.current_period_end
+            ),
+
+            "payment_count": len(payments),
+
+            "latest_payment": (
+                {
+                    "id": latest_payment.id,
+                    "amount": latest_payment.amount,
+                    "currency": latest_payment.currency,
+                    "status": latest_payment.status,
+                    "created_at": latest_payment.created_at,
+                }
+                if latest_payment
+                else None
+            ),
+
+            "created_at": subscription.created_at,
+            "updated_at": subscription.updated_at,
+        })
+
+    return Response({
+        "count": len(data),
+        "subscriptions": data,
+    })
+
+# ============================================================
+# ADMIN - PAYMENT MANAGEMENT
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_payments(request):
+    """
+    Return payment history for JobTrack administrators.
+    """
+
+    payments = (
+        Payment.objects
+        .select_related(
+            "user",
+            "subscription"
+        )
+        .order_by("-created_at")
+    )
+
+    data = []
+
+    for payment in payments:
+
+        data.append({
+            "id": payment.id,
+
+            "user": {
+                "id": payment.user.id,
+                "username": payment.user.username,
+                "email": payment.user.email,
+            },
+
+            "subscription_id": (
+                payment.subscription.id
+                if payment.subscription
+                else None
+            ),
+
+            "amount": payment.amount,
+
+            "currency": payment.currency,
+
+            "status": payment.status,
+
+            "razorpay_order_id": (
+                payment.razorpay_order_id
+            ),
+
+            "razorpay_payment_id": (
+                payment.razorpay_payment_id
+                if payment.razorpay_payment_id
+                else None
+            ),
+
+            "created_at": payment.created_at,
+
+            "updated_at": payment.updated_at,
+        })
+
+    return Response({
+        "count": len(data),
+        "payments": data,
+    })
+
+    # ============================================================
+# ADMIN - SUBSCRIPTION STATISTICS
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_subscription_stats(request):
+    """
+    Return subscription and payment statistics
+    for JobTrack administrators.
+    """
+
+    total_subscriptions = Subscription.objects.count()
+
+    active_subscriptions = Subscription.objects.filter(
+        status="active"
+    ).count()
+
+    expired_subscriptions = Subscription.objects.filter(
+        status="expired"
+    ).count()
+
+    cancelled_subscriptions = Subscription.objects.filter(
+        status="cancelled"
+    ).count()
+
+    free_subscriptions = Subscription.objects.filter(
+        plan="free"
+    ).count()
+
+    premium_3_subscriptions = Subscription.objects.filter(
+        plan="premium_3"
+    ).count()
+
+    premium_6_subscriptions = Subscription.objects.filter(
+        plan="premium_6"
+    ).count()
+
+    total_payments = Payment.objects.count()
+
+    paid_payments = Payment.objects.filter(
+        status="paid"
+    ).count()
+
+    failed_payments = Payment.objects.filter(
+        status="failed"
+    ).count()
+
+    created_payments = Payment.objects.filter(
+        status="created"
+    ).count()
+
+    paid_revenue = (
+        Payment.objects
+        .filter(status="paid")
+        .aggregate(total=models.Sum("amount"))
+        ["total"]
+        or 0
+    )
+
+    return Response({
+        "subscriptions": {
+            "total": total_subscriptions,
+            "active": active_subscriptions,
+            "expired": expired_subscriptions,
+            "cancelled": cancelled_subscriptions,
+        },
+
+        "plans": {
+            "free": free_subscriptions,
+            "premium_3": premium_3_subscriptions,
+            "premium_6": premium_6_subscriptions,
+        },
+
+        "payments": {
+            "total": total_payments,
+            "paid": paid_payments,
+            "failed": failed_payments,
+            "created": created_payments,
+        },
+
+        "revenue": {
+            "paid_total": paid_revenue,
+            "currency": "INR",
+        },
+    })

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+
 import {
   BrowserRouter,
   Routes,
   Route,
+  Navigate,
 } from "react-router-dom";
 
 import client from "./api/client";
@@ -37,25 +39,82 @@ import Subscription from "./pages/Subscription";
 import ResumeATS from "./pages/ResumeATS";
 import ResumeBuilder from "./pages/ResumeBuilder";
 
+import AdminDashboard from "./pages/AdminDashboard";
+
 import "./App.css";
 
 
 /* =========================================================
+   HELPER
+   ========================================================= */
+
+function getStoredUser() {
+  const savedUser = localStorage.getItem("user");
+
+  if (!savedUser) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(savedUser);
+  } catch (error) {
+    console.error("Could not parse stored user:", error);
+
+    localStorage.removeItem("user");
+
+    return null;
+  }
+}
+
+
+/* =========================================================
+   ADMIN ROUTE
+   ========================================================= */
+
+function AdminRoute({ user }) {
+  if (!user) {
+    return <Navigate to="/" replace />;
+  }
+
+  const isAdmin =
+    user.is_staff === true ||
+    user.is_superuser === true;
+
+  if (!isAdmin) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <AdminDashboard />;
+}
+
+
+/* =========================================================
    AUTHENTICATED APP
-========================================================= */
+   ========================================================= */
 
-function AuthenticatedApp({ onLogout }) {
-  const [applications, setApplications] = useState([]);
-  const [error, setError] = useState("");
+function AuthenticatedApp({
+  user,
+  onLogout,
+}) {
+  const [applications, setApplications] =
+    useState([]);
 
-  const [prepApp, setPrepApp] = useState(null);
-  const [scheduleApp, setScheduleApp] = useState(null);
-  const [notesApp, setNotesApp] = useState(null);
+  const [error, setError] =
+    useState("");
+
+  const [prepApp, setPrepApp] =
+    useState(null);
+
+  const [scheduleApp, setScheduleApp] =
+    useState(null);
+
+  const [notesApp, setNotesApp] =
+    useState(null);
 
 
   /* ---------------------------------------------------------
      LOAD APPLICATIONS
-  --------------------------------------------------------- */
+     --------------------------------------------------------- */
 
   const loadApplications = () => {
     client
@@ -66,7 +125,9 @@ function AuthenticatedApp({ onLogout }) {
       })
       .catch((err) => {
         console.log(err);
-        setError("Could not load applications.");
+        setError(
+          "Could not load applications."
+        );
       });
   };
 
@@ -78,7 +139,7 @@ function AuthenticatedApp({ onLogout }) {
 
   /* ---------------------------------------------------------
      CHANGE APPLICATION STATUS
-  --------------------------------------------------------- */
+     --------------------------------------------------------- */
 
   const handleStatusChange = (
     id,
@@ -99,7 +160,7 @@ function AuthenticatedApp({ onLogout }) {
 
   /* ---------------------------------------------------------
      DELETE APPLICATION
-  --------------------------------------------------------- */
+     --------------------------------------------------------- */
 
   const handleDelete = (id) => {
     if (
@@ -123,7 +184,7 @@ function AuthenticatedApp({ onLogout }) {
 
   /* ---------------------------------------------------------
      CONNECT GMAIL
-  --------------------------------------------------------- */
+     --------------------------------------------------------- */
 
   const handleConnectGmail = () => {
     client
@@ -140,7 +201,7 @@ function AuthenticatedApp({ onLogout }) {
 
   /* ---------------------------------------------------------
      SYNC GMAIL
-  --------------------------------------------------------- */
+     --------------------------------------------------------- */
 
   const handleSyncGmail = () => {
     client
@@ -157,32 +218,48 @@ function AuthenticatedApp({ onLogout }) {
   };
 
 
+  /* =========================================================
+     AUTHENTICATED LAYOUT
+     ========================================================= */
+
   return (
     <div className="app-shell">
 
-      {/* SIDEBAR */}
+      {/* =====================================================
+          SIDEBAR
+          ===================================================== */}
 
       <Sidebar
+        user={user}
         onLogout={onLogout}
       />
 
 
+      {/* =====================================================
+          MAIN CONTENT
+          ===================================================== */}
+
       <div className="main-content">
 
-        {/* TOPBAR */}
+        {/* ===================================================
+            TOPBAR
+            =================================================== */}
 
         <Topbar
+          user={user}
           onLogout={onLogout}
         />
 
 
-        {/* AUTHENTICATED ROUTES */}
+        {/* ===================================================
+            AUTHENTICATED ROUTES
+            =================================================== */}
 
         <Routes>
 
           {/* =================================================
-              DASHBOARD
-          ================================================== */}
+              USER DASHBOARD
+              ================================================= */}
 
           <Route
             path="/"
@@ -204,7 +281,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               TRACKER
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/tracker"
@@ -236,7 +313,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               TRACKER DETAIL
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/tracker/:id"
@@ -255,7 +332,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               GMAIL
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/gmail"
@@ -274,7 +351,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               DISCOVERY
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/discovery"
@@ -290,7 +367,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               SAVED JOBS
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/saved-jobs"
@@ -302,7 +379,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               RESPONSE TRACKING
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/tracker/:id/responses"
@@ -314,7 +391,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               PREP
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/prep"
@@ -333,7 +410,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               RESUME & ATS
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/resume-ats"
@@ -345,7 +422,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               RESUME BUILDER
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/resume-ats/create"
@@ -357,7 +434,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               ANALYTICS
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/analytics"
@@ -373,7 +450,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               PROFILE
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/profile"
@@ -385,7 +462,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               SETTINGS
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/settings"
@@ -401,7 +478,7 @@ function AuthenticatedApp({ onLogout }) {
 
           {/* =================================================
               SUBSCRIPTION
-          ================================================== */}
+              ================================================= */}
 
           <Route
             path="/subscription"
@@ -410,56 +487,74 @@ function AuthenticatedApp({ onLogout }) {
             }
           />
 
+
+          {/* =================================================
+              ADMIN DASHBOARD
+              ================================================= */}
+
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute
+                user={user}
+              />
+            }
+          />
+
         </Routes>
 
+
+        {/* =====================================================
+            INTERVIEW PREP MODAL
+            ===================================================== */}
+
+        {prepApp && (
+          <InterviewPrep
+            application={
+              prepApp
+            }
+            onClose={() =>
+              setPrepApp(null)
+            }
+          />
+        )}
+
+
+        {/* =====================================================
+            SCHEDULE INTERVIEW MODAL
+            ===================================================== */}
+
+        {scheduleApp && (
+          <ScheduleInterview
+            application={
+              scheduleApp
+            }
+            onClose={() =>
+              setScheduleApp(null)
+            }
+            onScheduled={
+              loadApplications
+            }
+          />
+        )}
+
+
+        {/* =====================================================
+            APPLICATION NOTES MODAL
+            ===================================================== */}
+
+        {notesApp && (
+          <ApplicationNotes
+            application={
+              notesApp
+            }
+            onClose={() =>
+              setNotesApp(null)
+            }
+          />
+        )}
+
       </div>
-
-
-      {/* =====================================================
-          INTERVIEW PREP MODAL
-      ===================================================== */}
-
-      {prepApp && (
-        <InterviewPrep
-          application={prepApp}
-          onClose={() =>
-            setPrepApp(null)
-          }
-        />
-      )}
-
-
-      {/* =====================================================
-          SCHEDULE INTERVIEW MODAL
-      ===================================================== */}
-
-      {scheduleApp && (
-        <ScheduleInterview
-          application={
-            scheduleApp
-          }
-          onClose={() =>
-            setScheduleApp(null)
-          }
-          onScheduled={
-            loadApplications
-          }
-        />
-      )}
-
-
-      {/* =====================================================
-          APPLICATION NOTES MODAL
-      ===================================================== */}
-
-      {notesApp && (
-        <ApplicationNotes
-          application={notesApp}
-          onClose={() =>
-            setNotesApp(null)
-          }
-        />
-      )}
 
     </div>
   );
@@ -467,19 +562,40 @@ function AuthenticatedApp({ onLogout }) {
 
 
 /* =========================================================
-   APP
-========================================================= */
+   MAIN APP
+   ========================================================= */
 
 function App() {
+
+  /* ---------------------------------------------------------
+     CURRENT USER
+     --------------------------------------------------------- */
+
+  const [
+    user,
+    setUser,
+  ] = useState(() => {
+    return getStoredUser();
+  });
+
+
+  /* ---------------------------------------------------------
+     LOGIN STATE
+     --------------------------------------------------------- */
 
   const [
     isLoggedIn,
     setIsLoggedIn,
-  ] = useState(
-    !!localStorage.getItem(
+  ] = useState(() => {
+    return !!localStorage.getItem(
       "access"
-    )
-  );
+    );
+  });
+
+
+  /* ---------------------------------------------------------
+     AUTH VIEW
+     --------------------------------------------------------- */
 
   const [
     authView,
@@ -489,11 +605,15 @@ function App() {
   );
 
 
-  /* ---------------------------------------------------------
+  /* =========================================================
      LOGOUT
-  --------------------------------------------------------- */
+     ========================================================= */
 
   const handleLogout = () => {
+
+    /* -----------------------------------------
+       REMOVE AUTHENTICATION DATA
+       ----------------------------------------- */
 
     localStorage.removeItem(
       "token"
@@ -507,6 +627,17 @@ function App() {
       "refresh"
     );
 
+    localStorage.removeItem(
+      "user"
+    );
+
+
+    /* -----------------------------------------
+       CLEAR REACT STATE
+       ----------------------------------------- */
+
+    setUser(null);
+
     setIsLoggedIn(false);
 
     setAuthView(
@@ -517,13 +648,13 @@ function App() {
 
   /* =========================================================
      LOGGED OUT
-  ========================================================= */
+     ========================================================= */
 
   if (!isLoggedIn) {
 
-    /* -----------------------------------------------
+    /* -----------------------------------------
        LANDING PAGE
-    ----------------------------------------------- */
+       ----------------------------------------- */
 
     if (
       authView ===
@@ -536,6 +667,7 @@ function App() {
               "login"
             )
           }
+
           onGetStarted={() =>
             setAuthView(
               "register"
@@ -546,9 +678,9 @@ function App() {
     }
 
 
-    /* -----------------------------------------------
+    /* -----------------------------------------
        LOGIN
-    ----------------------------------------------- */
+       ----------------------------------------- */
 
     if (
       authView ===
@@ -556,16 +688,26 @@ function App() {
     ) {
       return (
         <Login
-          onLoginSuccess={() =>
+          onLoginSuccess={() => {
+
+            const loggedInUser =
+              getStoredUser();
+
+            setUser(
+              loggedInUser
+            );
+
             setIsLoggedIn(
               true
-            )
-          }
+            );
+          }}
+
           onForgotPassword={() =>
             setAuthView(
               "forgot"
             )
           }
+
           onRegister={() =>
             setAuthView(
               "register"
@@ -576,9 +718,9 @@ function App() {
     }
 
 
-    /* -----------------------------------------------
+    /* -----------------------------------------
        REGISTER
-    ----------------------------------------------- */
+       ----------------------------------------- */
 
     if (
       authView ===
@@ -591,6 +733,7 @@ function App() {
               "login"
             )
           }
+
           onBackToLogin={() =>
             setAuthView(
               "login"
@@ -601,9 +744,9 @@ function App() {
     }
 
 
-    /* -----------------------------------------------
+    /* -----------------------------------------
        FORGOT PASSWORD
-    ----------------------------------------------- */
+       ----------------------------------------- */
 
     if (
       authView ===
@@ -619,15 +762,17 @@ function App() {
         />
       );
     }
+
   }
 
 
   /* =========================================================
      LOGGED IN
-  ========================================================= */
+     ========================================================= */
 
   return (
     <AuthenticatedApp
+      user={user}
       onLogout={
         handleLogout
       }
@@ -638,7 +783,7 @@ function App() {
 
 /* =========================================================
    ROOT ROUTER
-========================================================= */
+   ========================================================= */
 
 function AppWithRouter() {
 
@@ -647,7 +792,9 @@ function AppWithRouter() {
 
       <Routes>
 
-        {/* PASSWORD RESET */}
+        {/* =================================================
+            PASSWORD RESET
+            ================================================= */}
 
         <Route
           path="/reset-password/:uid/:token"
@@ -657,7 +804,9 @@ function AppWithRouter() {
         />
 
 
-        {/* OAUTH CALLBACK */}
+        {/* =================================================
+            OAUTH CALLBACK
+            ================================================= */}
 
         <Route
           path="/oauth/callback"
@@ -667,7 +816,9 @@ function AppWithRouter() {
         />
 
 
-        {/* EMAIL VERIFICATION */}
+        {/* =================================================
+            EMAIL VERIFICATION
+            ================================================= */}
 
         <Route
           path="/verify-email"
@@ -677,7 +828,9 @@ function AppWithRouter() {
         />
 
 
-        {/* EVERYTHING ELSE */}
+        {/* =================================================
+            EVERYTHING ELSE
+            ================================================= */}
 
         <Route
           path="*"

@@ -1,0 +1,137 @@
+.admin-dashboard {
+  padding: 32px;
+  min-height: 100%;
+  background: #f7f9fc;
+}
+
+.admin-header {
+  margin-bottom: 28px;
+}
+
+.admin-header h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.admin-header p {
+  margin-top: 8px;
+  color: #6b7280;
+}
+
+/* =========================
+   STAT CARDS
+========================= */
+
+.admin-section {
+  margin-bottom: 32px;
+}
+
+.admin-section h2 {
+  margin-bottom: 16px;
+  font-size: 20px;
+}
+
+.admin-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.admin-stat-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.admin-stat-card .label {
+  font-size: 14px;
+  color: #6b7280;
+  margin-bottom: 10px;
+}
+
+.admin-stat-card .value {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+/* =========================
+   APPLICATION CARDS
+========================= */
+
+.application-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+}
+
+.application-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.application-card .label {
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.application-card .value {
+  margin-top: 8px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+/* =========================
+   GMAIL
+========================= */
+
+.gmail-card {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 22px;
+  max-width: 320px;
+}
+
+.gmail-card .label {
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.gmail-card .value {
+  margin-top: 8px;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+/* =========================
+   RESPONSIVE
+========================= */
+
+@media (max-width: 1000px) {
+  .admin-card-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .application-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .admin-dashboard {
+    padding: 20px;
+  }
+
+  .admin-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .application-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

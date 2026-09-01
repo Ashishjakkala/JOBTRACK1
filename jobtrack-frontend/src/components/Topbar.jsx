@@ -395,26 +395,40 @@ function Topbar({ onLogout }) {
   const searchRef = useRef(null);
 
 
-  /* =========================================================
-     USER
-     ========================================================= */
-
+  // =========================================================
+  // LOGGED-IN USER
+  // =========================================================
+  //
+  // Read the same "user" object saved during login.
+  // Prefer the real username. If it is missing, fall back to
+  // name/first_name, then the email prefix.
   let user = {};
 
   try {
-    user = JSON.parse(
-      localStorage.getItem("user") || "{}"
-    );
-  } catch {
+    const storedUser = localStorage.getItem("user");
+
+    if (storedUser) {
+      user = JSON.parse(storedUser);
+    }
+  } catch (error) {
+    console.error("Failed to read logged-in user:", error);
     user = {};
   }
 
-
   const userName =
-    user.first_name ||
-    user.name ||
-    user.username ||
+    user?.username ||
+    user?.name ||
+    user?.first_name ||
+    (user?.email ? user.email.split("@")[0] : "") ||
     "User";
+
+  const isAdmin =
+    user?.is_superuser === true ||
+    user?.is_staff === true;
+
+  const profileRole = isAdmin
+    ? "Administrator"
+    : "Career Pro";
 
 
   const initials = userName
@@ -1736,7 +1750,7 @@ function Topbar({ onLogout }) {
               </div>
 
               <div className="topbar-profile-role">
-                Career Pro
+                {profileRole}
               </div>
 
             </div>
@@ -1786,7 +1800,7 @@ function Topbar({ onLogout }) {
 
                   <span>
                     {user.email ||
-                      "Career Pro"}
+                      profileRole}
                   </span>
 
                 </div>

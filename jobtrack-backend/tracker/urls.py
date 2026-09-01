@@ -9,6 +9,20 @@ from .views import (
     JobListingViewSet,
     GmailHistoryView,
     GmailApplicationEmailView,
+    
+    #====================================
+    #admin
+    #===================================
+    admin_dashboard,
+    admin_users,
+    admin_update_user_status,
+    admin_update_user_role,
+    admin_subscriptions,
+    admin_payments,
+    admin_subscription_stats,
+
+
+
 
     dashboard_stats,
     application_summary,
@@ -468,9 +482,9 @@ urlpatterns = [
         name="payment-history"
     ),
 
-    # ========================================================
-    # AI RESUME / ATS
-    # ========================================================
+   # ========================================================
+   # AI RESUME / ATS
+   # ========================================================
 
     path(
         "resumes/import/",
@@ -489,10 +503,49 @@ urlpatterns = [
         ai_tailor_resume,
         name="ai-tailor-resume"
     ),
-]
 
-# ============================================================
-# ROUTER URLS
-# ============================================================
+    # ========================================================
+    # ADMIN
+    # ========================================================
+
+    path(
+        "admin/dashboard/",
+        admin_dashboard,
+        name="admin-dashboard"
+    ),
+
+    path(
+        "admin/users/",
+        admin_users,
+        name="admin-users"
+    ),
+    path(
+        "admin/users/<int:user_id>/status/",
+        admin_update_user_status,
+        name="admin-user-status"
+    ),
+    path(
+        "admin/users/<int:user_id>/role/",
+        admin_update_user_role,
+        name="admin-user-role"
+    ),
+    
+    path(
+        "admin/subscriptions/",
+        admin_subscriptions,
+        name="admin-subscriptions"
+    ),
+    path(
+        "admin/payments/",
+        admin_payments,
+        name="admin-payments"
+    ),
+    path(
+        "admin/subscription-stats/",
+        admin_subscription_stats,
+        name="admin-subscription-stats"
+    ),
+
+]
 
 urlpatterns += router.urls
