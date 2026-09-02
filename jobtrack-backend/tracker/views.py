@@ -61,6 +61,7 @@ from .models import (
     Payment,
     Resume,
     ATSAnalysis,
+    PlatformSettings,
 )
 
 from .serializers import (
@@ -118,13 +119,94 @@ SUBSCRIPTION_PLANS = {
 
 
 # ============================================================
+# PLATFORM SETTINGS HELPERS
+# ============================================================
+
+def get_platform_settings():
+    """Return the single JobTrack platform settings record."""
+    return PlatformSettings.get_settings()
+
+
+def create_platform_notification(
+    *,
+    user,
+    title,
+    message,
+    notification_type,
+    related_application=None,
+):
+    """Create a notification when its platform category is enabled."""
+    platform_settings = get_platform_settings()
+
+    setting_by_type = {
+        "email": "email_notifications",
+        "application": "application_notifications",
+        "interview": "interview_notifications",
+        "system": "system_notifications",
+    }
+
+    setting_name = setting_by_type.get(notification_type)
+    if setting_name and not getattr(platform_settings, setting_name, True):
+        return None
+
+    return Notification.objects.create(
+        user=user,
+        title=title,
+        message=message,
+        notification_type=notification_type,
+        related_application=related_application,
+    )
+
+
+
+
+class PlatformAccessPermission(IsAuthenticated):
+    """Allow authenticated admins during maintenance, block normal users."""
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+
+        platform_settings = get_platform_settings()
+
+        if platform_settings.maintenance_mode:
+            return bool(
+                request.user.is_staff
+                or request.user.is_superuser
+            )
+
+        return True
+
+
+def generate_jobtrack_tokens(user):
+    """Generate access and refresh tokens using the platform session timeout."""
+    refresh = RefreshToken.for_user(user)
+
+    timeout_hours = get_platform_settings().session_timeout_hours
+    try:
+        timeout_hours = float(timeout_hours)
+    except (TypeError, ValueError):
+        timeout_hours = 8
+
+    if timeout_hours <= 0:
+        timeout_hours = 8
+
+    lifetime = timedelta(hours=timeout_hours)
+    refresh.set_exp(lifetime=lifetime)
+    access = refresh.access_token
+    access.set_exp(lifetime=lifetime)
+
+    return str(access), str(refresh)
+
+
+# ============================================================
 # RESUMES
 # ============================================================
 
 class ResumeViewSet(viewsets.ModelViewSet):
 
     serializer_class = ResumeSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [PlatformAccessPermission]
 
     def get_queryset(self):
         return Resume.objects.filter(
@@ -249,7 +331,7 @@ def _normalize_imported_resume(data):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 @parser_classes([MultiPartParser, FormParser])
 def import_resume(request):
     """
@@ -425,7 +507,7 @@ def _clean_gemini_json(text):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def ai_ats_analysis(request):
     """
     Analyze a saved resume against a job description with Gemini.
@@ -607,7 +689,7 @@ Rules:
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def ai_tailor_resume(request):
     """
     Tailor a saved resume for a specific Job Description with Gemini.
@@ -785,7 +867,7 @@ Rules:
 class ATSAnalysisViewSet(viewsets.ReadOnlyModelViewSet):
 
     serializer_class = ATSAnalysisSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [PlatformAccessPermission]
 
     def get_queryset(self):
         queryset = ATSAnalysis.objects.filter(
@@ -810,7 +892,7 @@ class ATSAnalysisViewSet(viewsets.ReadOnlyModelViewSet):
 class ApplicationViewSet(viewsets.ModelViewSet):
 
     serializer_class = ApplicationSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [PlatformAccessPermission]
 
     def get_queryset(self):
         """
@@ -878,7 +960,7 @@ class ApplicationViewSet(viewsets.ModelViewSet):
 class NoteViewSet(viewsets.ModelViewSet):
 
     serializer_class = NoteSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [PlatformAccessPermission]
 
     def get_queryset(self):
 
@@ -927,7 +1009,7 @@ class JobListingViewSet(viewsets.ReadOnlyModelViewSet):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def saved_jobs(request):
     """
     Return all jobs saved by the logged-in user.
@@ -963,7 +1045,7 @@ def saved_jobs(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def save_job(request, job_id):
     """
     Save an existing cached JobListing for the logged-in user.
@@ -989,7 +1071,7 @@ def save_job(request, job_id):
 
 
 @api_view(["DELETE"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def unsave_job(request, job_id):
     """
     Remove a saved job belonging to the logged-in user.
@@ -1015,7 +1097,7 @@ def unsave_job(request, job_id):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def job_saved_status(request, job_id):
     """
     Check whether the logged-in user saved a specific job.
@@ -1037,7 +1119,7 @@ def job_saved_status(request, job_id):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def dashboard_stats(request):
 
     """
@@ -1120,7 +1202,7 @@ def dashboard_stats(request):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def application_summary(request):
 
     applications = Application.objects.filter(
@@ -1162,8 +1244,14 @@ def application_summary(request):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def gmail_touchpoints(request):
+
+    if not get_platform_settings().enable_gmail_integration:
+        return Response(
+            {"detail": "Gmail integration is currently disabled by the administrator."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     applications = (
         Application.objects
@@ -1227,10 +1315,16 @@ def gmail_touchpoints(request):
 class GmailHistoryView(APIView):
 
     permission_classes = [
-        IsAuthenticated
+        PlatformAccessPermission
     ]
 
     def get(self, request):
+
+        if not get_platform_settings().enable_gmail_integration:
+            return Response(
+                {"detail": "Gmail integration is currently disabled by the administrator."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         # ----------------------------------------------------
         # CHECK GMAIL CONNECTION
@@ -1357,8 +1451,14 @@ def build_flow(code_verifier=None):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def google_connect(request):
+    if not get_platform_settings().enable_gmail_integration:
+        return Response(
+            {"detail": "Gmail integration is currently disabled by the administrator."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     flow = build_flow()
 
     auth_url, google_state = flow.authorization_url(
@@ -1523,9 +1623,14 @@ def google_callback(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def google_disconnect(request):
     """Revoke Google OAuth and remove the local credential."""
+    if not get_platform_settings().enable_gmail_integration:
+        return Response(
+            {"detail": "Gmail integration is currently disabled by the administrator."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     try:
         credential = GoogleCredential.objects.get(user=request.user)
     except GoogleCredential.DoesNotExist:
@@ -1573,7 +1678,7 @@ def google_disconnect(request):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def job_search(request):
 
     query = request.GET.get(
@@ -1692,7 +1797,7 @@ def job_search(request):
 # ============================================================
 
 @api_view(["GET", "POST", "PUT"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def job_preferences(request):
 
     preference, created = JobPreference.objects.get_or_create(
@@ -1731,7 +1836,7 @@ def job_preferences(request):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def recommended_jobs(request):
 
     preference = (
@@ -1873,7 +1978,7 @@ def recommended_jobs(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def interview_prep(request):
 
     application_id = request.data.get("application_id")
@@ -2145,7 +2250,7 @@ IMPORTANT:
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def schedule_interview(request):
 
     application_id = request.data.get("application_id")
@@ -2358,7 +2463,7 @@ def schedule_interview(request):
         "%d %b %Y at %I:%M %p"
     )
 
-    Notification.objects.create(
+    create_platform_notification(
         user=request.user,
         title="Interview scheduled",
         message=(
@@ -2480,11 +2585,11 @@ def login(request):
     # Generate JWT
     # --------------------------------------------------
 
-    refresh = RefreshToken.for_user(user)
+    access, refresh_token = generate_jobtrack_tokens(user)
 
     return JsonResponse({
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
+        "access": access,
+        "refresh": refresh_token,
         "user": {
             "id": user.id,
             "username": user.username,
@@ -2502,7 +2607,7 @@ def login(request):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def calendar_events(request):
 
     events = (
@@ -2568,7 +2673,7 @@ def calendar_events(request):
 # ============================================================
 
 @api_view(["PATCH"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def update_calendar_event(request, event_id):
     """
     Update a Google Calendar event and its local JobTrack record.
@@ -2694,7 +2799,7 @@ def update_calendar_event(request, event_id):
     calendar_event.location = location or ""
     calendar_event.save()
 
-    Notification.objects.create(
+    create_platform_notification(
         user=request.user,
         title="Interview updated",
         message=(
@@ -2725,7 +2830,7 @@ def update_calendar_event(request, event_id):
 # ============================================================
 
 @api_view(["DELETE"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def delete_calendar_event(request, event_id):
     """
     Delete the Google Calendar event and local JobTrack record.
@@ -2792,7 +2897,7 @@ def delete_calendar_event(request, event_id):
             "applied"
         )
 
-    Notification.objects.create(
+    create_platform_notification(
         user=request.user,
         title="Interview cancelled",
         message=(
@@ -2816,7 +2921,7 @@ def delete_calendar_event(request, event_id):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def application_responses(request, application_id):
     """
     Return response/touchpoint history for one application.
@@ -2859,7 +2964,7 @@ def application_responses(request, application_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def create_application_response(request, application_id):
     """
     Manually create a response/touchpoint.
@@ -2944,7 +3049,7 @@ def create_application_response(request, application_id):
             new_application_status
         )
 
-    Notification.objects.create(
+    create_platform_notification(
         user=request.user,
         title="Application response received",
         message=(
@@ -2966,7 +3071,7 @@ def create_application_response(request, application_id):
 
 
 @api_view(["PATCH"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def update_application_response(request, response_id):
     """
     Update a response/touchpoint owned by the logged-in user.
@@ -3026,7 +3131,7 @@ def update_application_response(request, response_id):
 
 
 @api_view(["DELETE"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def delete_application_response(request, response_id):
     """
     Delete a response/touchpoint owned by the logged-in user.
@@ -3053,7 +3158,7 @@ def delete_application_response(request, response_id):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def notifications(request):
 
     items = (
@@ -3113,7 +3218,7 @@ def notifications(request):
 # ============================================================
 
 @api_view(["PATCH"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def mark_notification_read(
     request,
     notification_id
@@ -3143,7 +3248,7 @@ def mark_notification_read(
 # ============================================================
 
 @api_view(["PATCH"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def mark_all_notifications_read(request):
 
     updated = (
@@ -3166,7 +3271,7 @@ def mark_all_notifications_read(request):
 # ============================================================
 
 @api_view(["DELETE"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def delete_notification(
     request,
     notification_id
@@ -3191,7 +3296,7 @@ def delete_notification(
 # ============================================================
 
 @api_view(["GET", "PATCH"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def profile(request):
 
     user = request.user
@@ -3266,7 +3371,7 @@ def profile(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def change_password(request):
 
     user = request.user
@@ -3462,6 +3567,14 @@ def password_reset_confirm(request):
 @api_view(["POST"])
 @permission_classes([])
 def register(request):
+
+    platform_settings = get_platform_settings()
+
+    if not platform_settings.allow_new_registrations:
+        return JsonResponse(
+            {"error": "New registrations are currently disabled."},
+            status=403,
+        )
 
     first_name = request.data.get(
         "first_name",
@@ -3757,26 +3870,50 @@ def verify_email(request):
         username = f"{base_username}{counter}"
         counter += 1
 
-    # Create actual user
+    # Create actual user according to platform settings.
+    platform_settings = get_platform_settings()
+
     user = User.objects.create(
         username=username,
         email=pending.email,
         first_name=pending.first_name,
         last_name=pending.last_name,
         password=pending.password_hash,
-        is_active=True,
+        is_active=platform_settings.activate_new_accounts,
+    )
+
+    default_plan = platform_settings.default_subscription_plan
+    if default_plan not in SUBSCRIPTION_PLANS:
+        default_plan = "free"
+
+    Subscription.objects.get_or_create(
+        user=user,
+        defaults={
+            "plan": default_plan,
+            "status": "active",
+        },
     )
 
     # Remove pending registration
     pending.delete()
 
+    if user.is_active:
+        message = (
+            "Email verified successfully. "
+            "Your account has been created."
+        )
+    else:
+        message = (
+            "Email verified successfully. "
+            "Your account has been created and is awaiting activation."
+        )
+
     return JsonResponse(
         {
             "success": True,
-            "message":
-                "Email verified successfully. "
-                "Your account has been created.",
+            "message": message,
             "username": user.username,
+            "is_active": user.is_active,
         },
         status=200
     )
@@ -3785,9 +3922,14 @@ def verify_email(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def gmail_sync_now(request):
     """Start Gmail synchronization in Celery without using the result backend."""
+    if not get_platform_settings().enable_gmail_integration:
+        return JsonResponse(
+            {"error": "Gmail integration is currently disabled by the administrator."},
+            status=403,
+        )
     try:
         result = sync_gmail_for_user.apply_async(
             args=[request.user.id],
@@ -4100,15 +4242,7 @@ def google_login_callback(request):
     # Generate JobTrack JWT
     # --------------------------------------------------------
 
-    refresh = RefreshToken.for_user(user)
-
-    access = str(
-        refresh.access_token
-    )
-
-    refresh_token = str(
-        refresh
-    )
+    access, refresh_token = generate_jobtrack_tokens(user)
 
     # --------------------------------------------------------
     # Send tokens to React
@@ -4451,15 +4585,7 @@ def github_login_callback(request):
     # Generate JobTrack JWT
     # --------------------------------------------------------
 
-    refresh = RefreshToken.for_user(user)
-
-    access = str(
-        refresh.access_token
-    )
-
-    refresh_token = str(
-        refresh
-    )
+    access, refresh_token = generate_jobtrack_tokens(user)
 
     # --------------------------------------------------------
     # Redirect back to React
@@ -4492,10 +4618,16 @@ class GmailApplicationEmailView(APIView):
     """
 
     permission_classes = [
-        IsAuthenticated
+        PlatformAccessPermission
     ]
 
     def get(self, request, application_id):
+
+        if not get_platform_settings().enable_gmail_integration:
+            return Response(
+                {"detail": "Gmail integration is currently disabled by the administrator."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         # ----------------------------------------------------
         # IMPORTS
@@ -5269,7 +5401,7 @@ class GmailApplicationEmailView(APIView):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def subscription_status(request):
 
     subscription, _ = Subscription.objects.get_or_create(
@@ -5324,7 +5456,7 @@ def subscription_status(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def create_payment_order(request):
 
     requested_plan = request.data.get(
@@ -5402,7 +5534,7 @@ def create_payment_order(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def verify_payment(request):
 
     razorpay_order_id = request.data.get("razorpay_order_id")
@@ -5518,7 +5650,7 @@ def verify_payment(request):
 # ============================================================
 
 @api_view(["POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def cancel_subscription(request):
 
     try:
@@ -5560,7 +5692,7 @@ def cancel_subscription(request):
 # ============================================================
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([PlatformAccessPermission])
 def payment_history(request):
 
     payments = (
@@ -6361,4 +6493,186 @@ def admin_subscription_stats(request):
             "paid_total": paid_revenue,
             "currency": "INR",
         },
+    })
+
+# ============================================================
+# ADMIN SETTINGS
+# ============================================================
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsJobTrackAdmin])
+def admin_settings(request):
+
+    settings = PlatformSettings.get_settings()
+
+    # ========================================================
+    # GET
+    # ========================================================
+
+    if request.method == "GET":
+
+        return Response({
+            "general": {
+                "platform_name": settings.platform_name,
+                "platform_description": settings.platform_description,
+                "support_email": settings.support_email,
+            },
+
+            "user_management": {
+                "allow_new_registrations": settings.allow_new_registrations,
+                "activate_new_accounts": settings.activate_new_accounts,
+            },
+
+            "subscriptions": {
+                "default_subscription_plan": settings.default_subscription_plan,
+            },
+
+            "gmail": {
+                "enable_gmail_integration": settings.enable_gmail_integration,
+            },
+
+            "notifications": {
+                "email_notifications": settings.email_notifications,
+                "application_notifications": settings.application_notifications,
+                "interview_notifications": settings.interview_notifications,
+                "system_notifications": settings.system_notifications,
+            },
+
+            "security": {
+                "session_timeout_hours": settings.session_timeout_hours,
+                "maintenance_mode": settings.maintenance_mode,
+            },
+
+            "system": {
+                "created_at": settings.created_at,
+                "updated_at": settings.updated_at,
+            },
+        })
+
+    # ========================================================
+    # PUT
+    # ========================================================
+
+    data = request.data
+
+    if not isinstance(data, dict):
+        return Response(
+            {"detail": "Request body must be a JSON object."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    general = data.get("general", {})
+    user_management = data.get("user_management", {})
+    subscriptions = data.get("subscriptions", {})
+    gmail = data.get("gmail", {})
+    notifications = data.get("notifications", {})
+    security = data.get("security", {})
+
+    # --------------------------------------------------------
+    # GENERAL
+    # --------------------------------------------------------
+
+    if "platform_name" in general:
+        settings.platform_name = general["platform_name"]
+
+    if "platform_description" in general:
+        settings.platform_description = general["platform_description"]
+
+    if "support_email" in general:
+        settings.support_email = general["support_email"]
+
+    # --------------------------------------------------------
+    # USER MANAGEMENT
+    # --------------------------------------------------------
+
+    if "allow_new_registrations" in user_management:
+        value = user_management["allow_new_registrations"]
+        if not isinstance(value, bool):
+            return Response({"detail": "allow_new_registrations must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.allow_new_registrations = value
+
+    if "activate_new_accounts" in user_management:
+        value = user_management["activate_new_accounts"]
+        if not isinstance(value, bool):
+            return Response({"detail": "activate_new_accounts must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.activate_new_accounts = value
+
+    # --------------------------------------------------------
+    # SUBSCRIPTIONS
+    # --------------------------------------------------------
+
+    if "default_subscription_plan" in subscriptions:
+        value = str(subscriptions["default_subscription_plan"]).strip().lower()
+        if value not in SUBSCRIPTION_PLANS:
+            return Response(
+                {
+                    "detail": "Invalid default subscription plan.",
+                    "available_plans": list(SUBSCRIPTION_PLANS.keys()),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        settings.default_subscription_plan = value
+
+    # --------------------------------------------------------
+    # GMAIL
+    # --------------------------------------------------------
+
+    if "enable_gmail_integration" in gmail:
+        value = gmail["enable_gmail_integration"]
+        if not isinstance(value, bool):
+            return Response({"detail": "enable_gmail_integration must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.enable_gmail_integration = value
+
+    # --------------------------------------------------------
+    # NOTIFICATIONS
+    # --------------------------------------------------------
+
+    if "email_notifications" in notifications:
+        value = notifications["email_notifications"]
+        if not isinstance(value, bool):
+            return Response({"detail": "email_notifications must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.email_notifications = value
+
+    if "application_notifications" in notifications:
+        value = notifications["application_notifications"]
+        if not isinstance(value, bool):
+            return Response({"detail": "application_notifications must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.application_notifications = value
+
+    if "interview_notifications" in notifications:
+        value = notifications["interview_notifications"]
+        if not isinstance(value, bool):
+            return Response({"detail": "interview_notifications must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.interview_notifications = value
+
+    if "system_notifications" in notifications:
+        value = notifications["system_notifications"]
+        if not isinstance(value, bool):
+            return Response({"detail": "system_notifications must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.system_notifications = value
+
+    # --------------------------------------------------------
+    # SECURITY
+    # --------------------------------------------------------
+
+    if "session_timeout_hours" in security:
+        value = security["session_timeout_hours"]
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return Response({"detail": "session_timeout_hours must be a positive number."}, status=status.HTTP_400_BAD_REQUEST)
+        if value <= 0:
+            return Response({"detail": "session_timeout_hours must be greater than zero."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.session_timeout_hours = value
+
+    if "maintenance_mode" in security:
+        value = security["maintenance_mode"]
+        if not isinstance(value, bool):
+            return Response({"detail": "maintenance_mode must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.maintenance_mode = value
+
+    settings.save()
+
+    return Response({
+        "message": "Settings updated successfully."
     })

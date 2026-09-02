@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Settings,
   Users,
@@ -10,8 +10,23 @@ import {
   Save,
   RefreshCw,
   CheckCircle2,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
+
 import "./AdminSettings.css";
+
+
+// ============================================================
+// API
+// ============================================================
+
+const API_BASE = "http://127.0.0.1:8000/api";
+
+
+// ============================================================
+// SETTINGS SECTIONS
+// ============================================================
 
 const SETTINGS_SECTIONS = [
   {
@@ -51,72 +66,412 @@ const SETTINGS_SECTIONS = [
   },
 ];
 
+
+// ============================================================
+// DEFAULT SETTINGS
+// ============================================================
+
+const DEFAULT_SETTINGS = {
+  general: {
+    platform_name: "JobTrack",
+    platform_description:
+      "Career Assistant and Job Application Management Platform",
+    support_email: "support@jobtrack.com",
+  },
+
+  user_management: {
+    allow_new_registrations: true,
+    activate_new_accounts: true,
+  },
+
+  subscriptions: {
+    default_subscription_plan: "free",
+  },
+
+  gmail: {
+    enable_gmail_integration: true,
+  },
+
+  notifications: {
+    email_notifications: true,
+    application_notifications: true,
+    interview_notifications: true,
+    system_notifications: true,
+  },
+
+  security: {
+    session_timeout_hours: 8,
+    maintenance_mode: false,
+  },
+
+  system: {
+    created_at: null,
+    updated_at: null,
+  },
+};
+
+
+// ============================================================
+// ADMIN SETTINGS
+// ============================================================
+
 function AdminSettings() {
   const [activeSection, setActiveSection] = useState("general");
 
-  const [settings, setSettings] = useState({
-    platformName: "JobTrack",
-    platformDescription:
-      "Career Assistant and Job Application Management Platform",
-    supportEmail: "",
-    allowRegistration: true,
-    defaultAccountActive: true,
-    defaultPlan: "free",
-    gmailEnabled: true,
-    emailNotifications: true,
-    applicationNotifications: true,
-    interviewNotifications: true,
-    systemNotifications: true,
-    maintenanceMode: false,
-    sessionTimeout: "8",
-  });
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+
+  const [loading, setLoading] = useState(true);
+
+  const [saving, setSaving] = useState(false);
 
   const [saved, setSaved] = useState(false);
 
-  const updateSetting = (key, value) => {
+  const [error, setError] = useState("");
+
+  const [message, setMessage] = useState("");
+
+
+  // ==========================================================
+  // GET TOKEN
+  // ==========================================================
+
+  const getAccessToken = () => {
+    return localStorage.getItem("access");
+  };
+
+
+  // ==========================================================
+  // AUTH HEADERS
+  // ==========================================================
+
+  const getHeaders = () => {
+    const token = getAccessToken();
+
+    return {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+  };
+
+
+  // ==========================================================
+  // LOAD SETTINGS
+  // ==========================================================
+
+  const loadSettings = async () => {
+    try {
+      setLoading(true);
+      setError("");
+      setMessage("");
+      setSaved(false);
+
+      const response = await fetch(
+        `${API_BASE}/admin/settings/`,
+        {
+          method: "GET",
+          headers: getHeaders(),
+        }
+      );
+
+      const data = await response.json();
+
+      console.log("ADMIN SETTINGS STATUS:", response.status);
+      console.log("ADMIN SETTINGS DATA:", data);
+
+
+      if (!response.ok) {
+        throw new Error(
+          data?.detail ||
+          data?.message ||
+          "Failed to load admin settings."
+        );
+      }
+
+
+      setSettings({
+        general: {
+          platform_name:
+            data?.general?.platform_name ??
+            DEFAULT_SETTINGS.general.platform_name,
+
+          platform_description:
+            data?.general?.platform_description ??
+            DEFAULT_SETTINGS.general.platform_description,
+
+          support_email:
+            data?.general?.support_email ??
+            DEFAULT_SETTINGS.general.support_email,
+        },
+
+        user_management: {
+          allow_new_registrations:
+            data?.user_management?.allow_new_registrations ??
+            DEFAULT_SETTINGS.user_management.allow_new_registrations,
+
+          activate_new_accounts:
+            data?.user_management?.activate_new_accounts ??
+            DEFAULT_SETTINGS.user_management.activate_new_accounts,
+        },
+
+        subscriptions: {
+          default_subscription_plan:
+            data?.subscriptions?.default_subscription_plan ??
+            DEFAULT_SETTINGS.subscriptions.default_subscription_plan,
+        },
+
+        gmail: {
+          enable_gmail_integration:
+            data?.gmail?.enable_gmail_integration ??
+            DEFAULT_SETTINGS.gmail.enable_gmail_integration,
+        },
+
+        notifications: {
+          email_notifications:
+            data?.notifications?.email_notifications ??
+            DEFAULT_SETTINGS.notifications.email_notifications,
+
+          application_notifications:
+            data?.notifications?.application_notifications ??
+            DEFAULT_SETTINGS.notifications.application_notifications,
+
+          interview_notifications:
+            data?.notifications?.interview_notifications ??
+            DEFAULT_SETTINGS.notifications.interview_notifications,
+
+          system_notifications:
+            data?.notifications?.system_notifications ??
+            DEFAULT_SETTINGS.notifications.system_notifications,
+        },
+
+        security: {
+          session_timeout_hours:
+            data?.security?.session_timeout_hours ??
+            DEFAULT_SETTINGS.security.session_timeout_hours,
+
+          maintenance_mode:
+            data?.security?.maintenance_mode ??
+            DEFAULT_SETTINGS.security.maintenance_mode,
+        },
+
+        system: {
+          created_at:
+            data?.system?.created_at ?? null,
+
+          updated_at:
+            data?.system?.updated_at ?? null,
+        },
+      });
+
+    } catch (err) {
+      console.error("ADMIN SETTINGS ERROR:", err);
+
+      setError(
+        err.message ||
+        "Unable to load admin settings."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+  // ==========================================================
+  // LOAD ON PAGE OPEN
+  // ==========================================================
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+
+  // ==========================================================
+  // UPDATE NESTED SETTING
+  // ==========================================================
+
+  const updateSetting = (
+    section,
+    key,
+    value
+  ) => {
     setSettings((previous) => ({
       ...previous,
-      [key]: value,
+
+      [section]: {
+        ...previous[section],
+
+        [key]: value,
+      },
     }));
 
     setSaved(false);
+    setMessage("");
+    setError("");
   };
 
-  const handleSave = () => {
-    // Temporary frontend save.
-    // We will connect this to Django later.
-    localStorage.setItem(
-      "jobtrack_admin_settings",
-      JSON.stringify(settings)
-    );
 
-    setSaved(true);
+  // ==========================================================
+  // SAVE SETTINGS
+  // ==========================================================
 
-    setTimeout(() => {
+  const handleSave = async () => {
+    try {
+      setSaving(true);
       setSaved(false);
-    }, 2500);
+      setError("");
+      setMessage("");
+
+      const response = await fetch(
+        `${API_BASE}/admin/settings/`,
+        {
+          method: "PUT",
+          headers: getHeaders(),
+
+          body: JSON.stringify({
+            general: {
+              platform_name:
+                settings.general.platform_name,
+
+              platform_description:
+                settings.general.platform_description,
+
+              support_email:
+                settings.general.support_email,
+            },
+
+            user_management: {
+              allow_new_registrations:
+                settings.user_management
+                  .allow_new_registrations,
+
+              activate_new_accounts:
+                settings.user_management
+                  .activate_new_accounts,
+            },
+
+            subscriptions: {
+              default_subscription_plan:
+                settings.subscriptions
+                  .default_subscription_plan,
+            },
+
+            gmail: {
+              enable_gmail_integration:
+                settings.gmail
+                  .enable_gmail_integration,
+            },
+
+            notifications: {
+              email_notifications:
+                settings.notifications
+                  .email_notifications,
+
+              application_notifications:
+                settings.notifications
+                  .application_notifications,
+
+              interview_notifications:
+                settings.notifications
+                  .interview_notifications,
+
+              system_notifications:
+                settings.notifications
+                  .system_notifications,
+            },
+
+            security: {
+              session_timeout_hours:
+                Number(
+                  settings.security
+                    .session_timeout_hours
+                ),
+
+              maintenance_mode:
+                settings.security
+                  .maintenance_mode,
+            },
+          }),
+        }
+      );
+
+
+      const data = await response.json();
+
+      console.log(
+        "SAVE SETTINGS STATUS:",
+        response.status
+      );
+
+      console.log(
+        "SAVE SETTINGS DATA:",
+        data
+      );
+
+
+      if (!response.ok) {
+        throw new Error(
+          data?.detail ||
+          data?.message ||
+          "Failed to save settings."
+        );
+      }
+
+
+      setSaved(true);
+
+      setMessage(
+        data?.message ||
+        "Settings updated successfully."
+      );
+
+
+      // Reload from database so UI always
+      // reflects the actual saved values.
+      await loadSettings();
+
+
+      setSaved(true);
+
+      setTimeout(() => {
+        setSaved(false);
+        setMessage("");
+      }, 3000);
+
+    } catch (err) {
+      console.error(
+        "SAVE SETTINGS ERROR:",
+        err
+      );
+
+      setError(
+        err.message ||
+        "Unable to save settings."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleReset = () => {
-    setSettings({
-      platformName: "JobTrack",
-      platformDescription:
-        "Career Assistant and Job Application Management Platform",
-      supportEmail: "",
-      allowRegistration: true,
-      defaultAccountActive: true,
-      defaultPlan: "free",
-      gmailEnabled: true,
-      emailNotifications: true,
-      applicationNotifications: true,
-      interviewNotifications: true,
-      systemNotifications: true,
-      maintenanceMode: false,
-      sessionTimeout: "8",
-    });
 
-    setSaved(false);
+  // ==========================================================
+  // RESET
+  // ==========================================================
+  //
+  // Reset means:
+  // "Throw away unsaved frontend changes and
+  // reload the values from Django database."
+  //
+  // It does NOT reset database values to defaults.
+  //
+  // ==========================================================
+
+  const handleReset = async () => {
+    await loadSettings();
   };
+
+
+  // ==========================================================
+  // GENERAL
+  // ==========================================================
 
   const renderGeneral = () => (
     <>
@@ -126,53 +481,87 @@ function AdminSettings() {
       />
 
       <div className="admin-settings-form">
+
         <div className="admin-form-group">
           <label>Platform Name</label>
+
           <input
             type="text"
-            value={settings.platformName}
+            value={
+              settings.general.platform_name
+            }
             onChange={(e) =>
-              updateSetting("platformName", e.target.value)
+              updateSetting(
+                "general",
+                "platform_name",
+                e.target.value
+              )
             }
             placeholder="JobTrack"
           />
+
           <span>
             The name displayed throughout the platform.
           </span>
         </div>
 
+
         <div className="admin-form-group">
           <label>Platform Description</label>
+
           <textarea
             rows="4"
-            value={settings.platformDescription}
+            value={
+              settings.general
+                .platform_description
+            }
             onChange={(e) =>
               updateSetting(
-                "platformDescription",
+                "general",
+                "platform_description",
                 e.target.value
               )
             }
             placeholder="Enter platform description"
           />
+
+          <span>
+            Description of the JobTrack platform.
+          </span>
         </div>
+
 
         <div className="admin-form-group">
           <label>Support Email</label>
+
           <input
             type="email"
-            value={settings.supportEmail}
+            value={
+              settings.general.support_email
+            }
             onChange={(e) =>
-              updateSetting("supportEmail", e.target.value)
+              updateSetting(
+                "general",
+                "support_email",
+                e.target.value
+              )
             }
             placeholder="support@jobtrack.com"
           />
+
           <span>
             Email address users can contact for support.
           </span>
         </div>
+
       </div>
     </>
   );
+
+
+  // ==========================================================
+  // USER MANAGEMENT
+  // ==========================================================
 
   const renderUsers = () => (
     <>
@@ -182,26 +571,48 @@ function AdminSettings() {
       />
 
       <div className="admin-settings-options">
+
         <ToggleSetting
           title="Allow New Registrations"
           description="Allow new users to create JobTrack accounts."
-          checked={settings.allowRegistration}
+          checked={
+            settings.user_management
+              .allow_new_registrations
+          }
           onChange={(value) =>
-            updateSetting("allowRegistration", value)
+            updateSetting(
+              "user_management",
+              "allow_new_registrations",
+              value
+            )
           }
         />
+
 
         <ToggleSetting
           title="Activate New Accounts"
           description="Newly registered accounts are active by default."
-          checked={settings.defaultAccountActive}
+          checked={
+            settings.user_management
+              .activate_new_accounts
+          }
           onChange={(value) =>
-            updateSetting("defaultAccountActive", value)
+            updateSetting(
+              "user_management",
+              "activate_new_accounts",
+              value
+            )
           }
         />
+
       </div>
     </>
   );
+
+
+  // ==========================================================
+  // SUBSCRIPTIONS
+  // ==========================================================
 
   const renderSubscriptions = () => (
     <>
@@ -211,19 +622,33 @@ function AdminSettings() {
       />
 
       <div className="admin-settings-form">
+
         <div className="admin-form-group">
-          <label>Default Subscription Plan</label>
+          <label>
+            Default Subscription Plan
+          </label>
 
           <select
-            value={settings.defaultPlan}
+            value={
+              settings.subscriptions
+                .default_subscription_plan
+            }
             onChange={(e) =>
-              updateSetting("defaultPlan", e.target.value)
+              updateSetting(
+                "subscriptions",
+                "default_subscription_plan",
+                e.target.value
+              )
             }
           >
-            <option value="free">Free</option>
+            <option value="free">
+              Free
+            </option>
+
             <option value="premium_3">
               Premium - 3 Months
             </option>
+
             <option value="premium_6">
               Premium - 6 Months
             </option>
@@ -233,21 +658,31 @@ function AdminSettings() {
             Plan automatically assigned to newly created users.
           </span>
         </div>
+
       </div>
+
 
       <div className="admin-info-box">
         <Crown size={20} />
 
         <div>
-          <strong>Subscription plans</strong>
+          <strong>
+            Subscription plans
+          </strong>
+
           <p>
-            Pricing and Razorpay configuration will be managed
-            separately from these platform settings.
+            Pricing and Razorpay configuration will be
+            managed separately from these platform settings.
           </p>
         </div>
       </div>
     </>
   );
+
+
+  // ==========================================================
+  // GMAIL
+  // ==========================================================
 
   const renderGmail = () => (
     <>
@@ -257,26 +692,40 @@ function AdminSettings() {
       />
 
       <div className="admin-settings-options">
+
         <ToggleSetting
           title="Enable Gmail Integration"
           description="Allow users to connect their Gmail accounts."
-          checked={settings.gmailEnabled}
+          checked={
+            settings.gmail
+              .enable_gmail_integration
+          }
           onChange={(value) =>
-            updateSetting("gmailEnabled", value)
+            updateSetting(
+              "gmail",
+              "enable_gmail_integration",
+              value
+            )
           }
         />
+
       </div>
 
+
       <div className="admin-status-card">
+
         <div className="admin-status-icon">
           <Mail size={22} />
         </div>
 
         <div>
-          <strong>Gmail Integration</strong>
+          <strong>
+            Gmail Integration
+          </strong>
+
           <p>
-            OAuth credentials and Google API configuration remain
-            protected in the backend environment.
+            OAuth credentials and Google API configuration
+            remain protected in the backend environment.
           </p>
         </div>
 
@@ -284,9 +733,15 @@ function AdminSettings() {
           <CheckCircle2 size={15} />
           Configured
         </span>
+
       </div>
     </>
   );
+
+
+  // ==========================================================
+  // NOTIFICATIONS
+  // ==========================================================
 
   const renderNotifications = () => (
     <>
@@ -296,53 +751,82 @@ function AdminSettings() {
       />
 
       <div className="admin-settings-options">
+
         <ToggleSetting
           title="Email Notifications"
           description="Send important platform notifications through email."
-          checked={settings.emailNotifications}
+          checked={
+            settings.notifications
+              .email_notifications
+          }
           onChange={(value) =>
-            updateSetting("emailNotifications", value)
+            updateSetting(
+              "notifications",
+              "email_notifications",
+              value
+            )
           }
         />
+
 
         <ToggleSetting
           title="Application Notifications"
           description="Notify users about application-related activity."
-          checked={settings.applicationNotifications}
+          checked={
+            settings.notifications
+              .application_notifications
+          }
           onChange={(value) =>
             updateSetting(
-              "applicationNotifications",
+              "notifications",
+              "application_notifications",
               value
             )
           }
         />
+
 
         <ToggleSetting
           title="Interview Notifications"
           description="Notify users about upcoming interview activity."
-          checked={settings.interviewNotifications}
+          checked={
+            settings.notifications
+              .interview_notifications
+          }
           onChange={(value) =>
             updateSetting(
-              "interviewNotifications",
+              "notifications",
+              "interview_notifications",
               value
             )
           }
         />
 
+
         <ToggleSetting
           title="System Notifications"
           description="Send important system and platform announcements."
-          checked={settings.systemNotifications}
+          checked={
+            settings.notifications
+              .system_notifications
+          }
           onChange={(value) =>
             updateSetting(
-              "systemNotifications",
+              "notifications",
+              "system_notifications",
               value
             )
           }
         />
+
       </div>
     </>
   );
+
+
+  // ==========================================================
+  // SECURITY
+  // ==========================================================
 
   const renderSecurity = () => (
     <>
@@ -352,45 +836,83 @@ function AdminSettings() {
       />
 
       <div className="admin-settings-form">
+
         <div className="admin-form-group">
-          <label>Session Timeout</label>
+
+          <label>
+            Session Timeout
+          </label>
 
           <select
-            value={settings.sessionTimeout}
+            value={
+              settings.security
+                .session_timeout_hours
+            }
             onChange={(e) =>
               updateSetting(
-                "sessionTimeout",
-                e.target.value
+                "security",
+                "session_timeout_hours",
+                Number(e.target.value)
               )
             }
           >
-            <option value="1">1 hour</option>
-            <option value="4">4 hours</option>
-            <option value="8">8 hours</option>
-            <option value="12">12 hours</option>
-            <option value="24">24 hours</option>
+            <option value="1">
+              1 hour
+            </option>
+
+            <option value="4">
+              4 hours
+            </option>
+
+            <option value="8">
+              8 hours
+            </option>
+
+            <option value="12">
+              12 hours
+            </option>
+
+            <option value="24">
+              24 hours
+            </option>
           </select>
 
           <span>
-            Controls how long an authenticated session remains
-            valid.
+            Controls how long an authenticated session remains valid.
           </span>
+
         </div>
+
       </div>
 
+
       <div className="admin-settings-options">
+
         <ToggleSetting
           title="Maintenance Mode"
           description="Temporarily restrict access while platform maintenance is being performed."
-          checked={settings.maintenanceMode}
+          checked={
+            settings.security
+              .maintenance_mode
+          }
           onChange={(value) =>
-            updateSetting("maintenanceMode", value)
+            updateSetting(
+              "security",
+              "maintenance_mode",
+              value
+            )
           }
           danger
         />
+
       </div>
     </>
   );
+
+
+  // ==========================================================
+  // SYSTEM INFORMATION
+  // ==========================================================
 
   const renderSystem = () => (
     <>
@@ -400,9 +922,12 @@ function AdminSettings() {
       />
 
       <div className="admin-system-grid">
+
         <SystemInfo
           label="Platform"
-          value="JobTrack"
+          value={
+            settings.general.platform_name
+          }
         />
 
         <SystemInfo
@@ -429,24 +954,53 @@ function AdminSettings() {
           label="Environment"
           value="Development"
         />
+
       </div>
+
 
       <div className="admin-info-box">
         <Info size={20} />
 
         <div>
-          <strong>System configuration</strong>
+          <strong>
+            System configuration
+          </strong>
+
           <p>
-            API version, database health and server status can
-            later be connected to your Django backend.
+            Platform settings are stored in the Django
+            database and managed through the admin settings API.
           </p>
         </div>
       </div>
+
+
+      {settings.system.updated_at && (
+        <div
+          className="admin-system-last-updated"
+          style={{
+            marginTop: "20px",
+            fontSize: "14px",
+            opacity: 0.7,
+          }}
+        >
+          Last updated:{" "}
+          {new Date(
+            settings.system.updated_at
+          ).toLocaleString()}
+        </div>
+      )}
     </>
   );
 
+
+  // ==========================================================
+  // CONTENT
+  // ==========================================================
+
   const renderContent = () => {
+
     switch (activeSection) {
+
       case "users":
         return renderUsers();
 
@@ -470,60 +1024,203 @@ function AdminSettings() {
     }
   };
 
+
+  // ==========================================================
+  // LOADING
+  // ==========================================================
+
+  if (loading) {
+
+    return (
+      <div className="admin-settings-page">
+
+        <div
+          style={{
+            minHeight: "60vh",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexDirection: "column",
+            gap: "14px",
+          }}
+        >
+
+          <Loader2
+            size={32}
+            className="admin-settings-spinner"
+          />
+
+          <p>
+            Loading platform settings...
+          </p>
+
+        </div>
+
+      </div>
+    );
+  }
+
+
+  // ==========================================================
+  // PAGE
+  // ==========================================================
+
   return (
     <div className="admin-settings-page">
-      {/* PAGE HEADER */}
+
+      {/* ======================================================
+          PAGE HEADER
+          ====================================================== */}
 
       <div className="admin-settings-page-header">
+
         <div>
+
           <div className="admin-settings-eyebrow">
             <Settings size={17} />
             ADMINISTRATION
           </div>
 
-          <h1>Settings</h1>
+          <h1>
+            Settings
+          </h1>
 
           <p>
             Manage JobTrack platform configuration and
             administration preferences.
           </p>
+
         </div>
 
+
         <div className="admin-settings-header-actions">
+
           <button
             type="button"
             className="admin-reset-button"
             onClick={handleReset}
+            disabled={loading || saving}
           >
             <RefreshCw size={17} />
+
             Reset
           </button>
+
 
           <button
             type="button"
             className="admin-save-button"
             onClick={handleSave}
+            disabled={saving}
           >
-            <Save size={17} />
 
-            {saved ? "Saved" : "Save Changes"}
+            {saving ? (
+              <Loader2
+                size={17}
+                className="admin-settings-spinner"
+              />
+            ) : (
+              <Save size={17} />
+            )}
+
+            {saving
+              ? "Saving..."
+              : saved
+              ? "Saved"
+              : "Save Changes"}
+
           </button>
+
         </div>
+
       </div>
 
-      {/* SETTINGS CONTENT */}
+
+      {/* ======================================================
+          ERROR
+          ====================================================== */}
+
+      {error && (
+        <div
+          className="admin-settings-alert error"
+          style={{
+            marginBottom: "20px",
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            padding: "14px 18px",
+            borderRadius: "12px",
+            background: "#fff1f2",
+            color: "#dc2626",
+            border: "1px solid #fecdd3",
+          }}
+        >
+
+          <AlertCircle size={18} />
+
+          <span>
+            {error}
+          </span>
+
+        </div>
+      )}
+
+
+      {/* ======================================================
+          SUCCESS
+          ====================================================== */}
+
+      {message && !error && (
+        <div
+          className="admin-settings-alert success"
+          style={{
+            marginBottom: "20px",
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            padding: "14px 18px",
+            borderRadius: "12px",
+            background: "#ecfdf5",
+            color: "#059669",
+            border: "1px solid #a7f3d0",
+          }}
+        >
+
+          <CheckCircle2 size={18} />
+
+          <span>
+            {message}
+          </span>
+
+        </div>
+      )}
+
+
+      {/* ======================================================
+          SETTINGS CONTENT
+          ====================================================== */}
 
       <div className="admin-settings-layout">
-        {/* SIDEBAR */}
+
+        {/* ====================================================
+            SIDEBAR
+            ==================================================== */}
 
         <aside className="admin-settings-sidebar">
+
           <div className="admin-settings-sidebar-title">
             Settings
           </div>
 
           <nav>
+
             {SETTINGS_SECTIONS.map(
-              ({ id, label, icon: Icon }) => (
+              ({
+                id,
+                label,
+                icon: Icon,
+              }) => (
+
                 <button
                   key={id}
                   type="button"
@@ -536,36 +1233,68 @@ function AdminSettings() {
                     setActiveSection(id)
                   }
                 >
+
                   <Icon size={18} />
-                  <span>{label}</span>
+
+                  <span>
+                    {label}
+                  </span>
+
                 </button>
+
               )
             )}
+
           </nav>
+
         </aside>
 
-        {/* MAIN SETTINGS CARD */}
+
+        {/* ====================================================
+            MAIN CONTENT
+            ==================================================== */}
 
         <main className="admin-settings-content">
+
           {renderContent()}
+
         </main>
+
       </div>
+
     </div>
   );
 }
 
-/* ============================================================
-   SMALL COMPONENTS
-   ============================================================ */
 
-function SettingHeader({ title, description }) {
+// ============================================================
+// SETTING HEADER
+// ============================================================
+
+function SettingHeader({
+  title,
+  description,
+}) {
+
   return (
     <div className="admin-setting-header">
-      <h2>{title}</h2>
-      <p>{description}</p>
+
+      <h2>
+        {title}
+      </h2>
+
+      <p>
+        {description}
+      </p>
+
     </div>
   );
 }
+
+
+// ============================================================
+// TOGGLE
+// ============================================================
 
 function ToggleSetting({
   title,
@@ -574,6 +1303,7 @@ function ToggleSetting({
   onChange,
   danger = false,
 }) {
+
   return (
     <div
       className={
@@ -582,10 +1312,19 @@ function ToggleSetting({
           : "admin-toggle-setting"
       }
     >
+
       <div>
-        <strong>{title}</strong>
-        <p>{description}</p>
+
+        <strong>
+          {title}
+        </strong>
+
+        <p>
+          {description}
+        </p>
+
       </div>
+
 
       <button
         type="button"
@@ -594,22 +1333,44 @@ function ToggleSetting({
             ? "admin-toggle active"
             : "admin-toggle"
         }
-        onClick={() => onChange(!checked)}
+        onClick={() =>
+          onChange(!checked)
+        }
         aria-pressed={checked}
       >
+
         <span />
+
       </button>
+
     </div>
   );
 }
 
-function SystemInfo({ label, value }) {
+
+// ============================================================
+// SYSTEM INFO
+// ============================================================
+
+function SystemInfo({
+  label,
+  value,
+}) {
+
   return (
     <div className="admin-system-card">
-      <span>{label}</span>
-      <strong>{value}</strong>
+
+      <span>
+        {label}
+      </span>
+
+      <strong>
+        {value}
+      </strong>
+
     </div>
   );
 }
+
 
 export default AdminSettings;

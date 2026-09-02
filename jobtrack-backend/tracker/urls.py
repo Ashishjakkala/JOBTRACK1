@@ -10,6 +10,7 @@ from .views import (
     GmailHistoryView,
     GmailApplicationEmailView,
     
+    
     #====================================
     #admin
     #===================================
@@ -22,6 +23,7 @@ from .views import (
     admin_payments,
     admin_subscription_stats,
     admin_user_detail,
+    admin_settings,
 
 
 
@@ -557,6 +559,12 @@ urlpatterns = [
         "admin/subscription-stats/",
         admin_subscription_stats,
         name="admin-subscription-stats"
+    ),
+
+    path(
+        "admin/settings/",
+        admin_settings,
+        name="admin-settings"
     ),
 
 ]

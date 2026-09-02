@@ -764,4 +764,113 @@ class Resume(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.title}"
 
-    
+# ============================================================
+# PLATFORM SETTINGS
+# ============================================================
+
+class PlatformSettings(models.Model):
+
+    # --------------------------------------------------------
+    # GENERAL
+    # --------------------------------------------------------
+
+    platform_name = models.CharField(
+        max_length=100,
+        default="JobTrack"
+    )
+
+    platform_description = models.TextField(
+        default="Career Assistant and Job Application Management Platform"
+    )
+
+    support_email = models.EmailField(
+        default="support@jobtrack.com"
+    )
+
+    # --------------------------------------------------------
+    # USER MANAGEMENT
+    # --------------------------------------------------------
+
+    allow_new_registrations = models.BooleanField(
+        default=True
+    )
+
+    activate_new_accounts = models.BooleanField(
+        default=True
+    )
+
+    # --------------------------------------------------------
+    # SUBSCRIPTIONS
+    # --------------------------------------------------------
+
+    default_subscription_plan = models.CharField(
+        max_length=30,
+        choices=[
+            ("free", "Free"),
+            ("premium_3", "Premium - 3 Months"),
+            ("premium_6", "Premium - 6 Months"),
+        ],
+        default="free"
+    )
+
+    # --------------------------------------------------------
+    # GMAIL
+    # --------------------------------------------------------
+
+    enable_gmail_integration = models.BooleanField(
+        default=True
+    )
+
+    # --------------------------------------------------------
+    # NOTIFICATIONS
+    # --------------------------------------------------------
+
+    email_notifications = models.BooleanField(
+        default=True
+    )
+
+    application_notifications = models.BooleanField(
+        default=True
+    )
+
+    interview_notifications = models.BooleanField(
+        default=True
+    )
+
+    system_notifications = models.BooleanField(
+        default=True
+    )
+
+    # --------------------------------------------------------
+    # SECURITY
+    # --------------------------------------------------------
+
+    session_timeout_hours = models.PositiveIntegerField(
+        default=8
+    )
+
+    maintenance_mode = models.BooleanField(
+        default=False
+    )
+
+    # --------------------------------------------------------
+    # TIMESTAMPS
+    # --------------------------------------------------------
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    def __str__(self):
+        return "JobTrack Platform Settings"
+
+    @classmethod
+    def get_settings(cls):
+        settings, created = cls.objects.get_or_create(
+            id=1
+        )
+        return settings
