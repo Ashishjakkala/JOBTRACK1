@@ -1,215 +1,577 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import {
   Users,
   UserCheck,
   UserX,
   ShieldCheck,
-  FileText,
-  Send,
-  CalendarCheck,
-  Star,
+  Briefcase,
+  CheckCircle2,
+  CalendarDays,
+  Trophy,
   XCircle,
   Mail,
-  Settings,
+  ArrowUpRight,
+  RefreshCw,
+  Loader2,
+  UserRound,
   CreditCard,
   BarChart3,
-  UserRound,
-  RefreshCw,
-  ArrowUpRight,
+  Settings,
+  FileText,
+  ChevronRight,
 } from "lucide-react";
 
+import client from "../api/client";
 import "./AdminDashboard.css";
 
-const API_BASE = "http://127.0.0.1:8000";
 
 function AdminDashboard() {
-  const [data, setData] = useState(null);
+
+  const navigate = useNavigate();
+
+
+  // ============================================================
+  // STATE
+  // ============================================================
+
+  const [dashboard, setDashboard] = useState(null);
+
+  const [recentUsers, setRecentUsers] = useState([]);
+
+  const [applications, setApplications] = useState([]);
+
   const [loading, setLoading] = useState(true);
+
+  const [refreshing, setRefreshing] =
+    useState(false);
+
   const [error, setError] = useState("");
 
-  const getDashboardData = async () => {
+
+  // ============================================================
+  // LOAD DASHBOARD
+  // ============================================================
+
+  const loadDashboard = async (
+    showRefresh = false
+  ) => {
+
     try {
-      setLoading(true);
+
       setError("");
 
-      const token = localStorage.getItem("access");
+      if (showRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-      const response = await fetch(
-        `${API_BASE}/api/admin/dashboard/`,
+
+      const [
+        dashboardResponse,
+        usersResponse,
+        applicationsResponse,
+      ] = await Promise.all([
+
+        client.get("/admin/dashboard/"),
+
+        client.get("/admin/users/"),
+
+        client.get("/admin/applications/"),
+
+      ]);
+
+
+      // --------------------------------------------------------
+      // DASHBOARD
+      // --------------------------------------------------------
+
+      setDashboard(
+        dashboardResponse.data
+      );
+
+
+      // --------------------------------------------------------
+      // USERS
+      // --------------------------------------------------------
+
+      const usersData =
+        usersResponse.data;
+
+      const userList =
+        Array.isArray(usersData)
+          ? usersData
+          : Array.isArray(
+              usersData?.users
+            )
+            ? usersData.users
+            : [];
+
+
+      setRecentUsers(
+        userList.slice(0, 5)
+      );
+
+
+      // --------------------------------------------------------
+      // APPLICATIONS
+      // --------------------------------------------------------
+
+      const applicationsData =
+        applicationsResponse.data;
+
+      const applicationList =
+        Array.isArray(applicationsData)
+          ? applicationsData
+          : Array.isArray(
+              applicationsData?.applications
+            )
+            ? applicationsData.applications
+            : Array.isArray(
+                applicationsData?.items
+              )
+              ? applicationsData.items
+              : [];
+
+
+      setApplications(
+        applicationList
+      );
+
+    } catch (err) {
+
+      console.error(
+        "Failed to load admin dashboard:",
+        err
+      );
+
+      setError(
+        err?.response?.data?.detail ||
+        "Unable to load dashboard data."
+      );
+
+    } finally {
+
+      setLoading(false);
+
+      setRefreshing(false);
+
+    }
+
+  };
+
+
+  // ============================================================
+  // INITIAL LOAD
+  // ============================================================
+
+  useEffect(() => {
+
+    loadDashboard();
+
+  }, []);
+
+
+  // ============================================================
+  // DASHBOARD VALUES
+  // ============================================================
+
+  const users =
+    dashboard?.users || {};
+
+  const applicationStats =
+    dashboard?.applications || {};
+
+  const gmail =
+    dashboard?.gmail || {};
+
+
+  const totalUsers =
+    users.total ?? 0;
+
+  const activeUsers =
+    users.active ?? 0;
+
+  const inactiveUsers =
+    users.inactive ?? 0;
+
+
+  const totalApplications =
+    applicationStats.total ?? 0;
+
+  const interested =
+    applicationStats.interested ?? 0;
+
+  const applied =
+    applicationStats.applied ?? 0;
+
+  const interviews =
+    applicationStats.interview_scheduled ?? 0;
+
+  const offers =
+    applicationStats.offers ?? 0;
+
+  const rejected =
+    applicationStats.rejected ?? 0;
+
+
+  const connectedGmail =
+    gmail.connected_accounts ?? 0;
+
+
+  // ============================================================
+  // DISPLAY NAME
+  // ============================================================
+
+  const getDisplayName = (user) => {
+
+    const fullName = [
+      user?.first_name,
+      user?.last_name,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+
+
+    return (
+      fullName ||
+      user?.username ||
+      user?.email ||
+      "Unknown user"
+    );
+
+  };
+
+
+  // ============================================================
+  // INITIALS
+  // ============================================================
+
+  const getInitials = (user) => {
+
+    const name =
+      getDisplayName(user);
+
+
+    return name
+      .split(" ")
+      .filter(Boolean)
+      .map(
+        (part) =>
+          part
+            .charAt(0)
+            .toUpperCase()
+      )
+      .join("")
+      .slice(0, 2);
+
+  };
+
+
+  // ============================================================
+  // DATE
+  // ============================================================
+
+  const formatDate = (value) => {
+
+    if (!value) {
+      return "—";
+    }
+
+
+    try {
+
+      return new Date(
+        value
+      ).toLocaleDateString(
+        "en-IN",
         {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
         }
       );
 
-      if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
-      }
+    } catch {
 
-      const result = await response.json();
+      return "—";
 
-      setData(result);
-    } catch (err) {
-      console.error("Admin dashboard error:", err);
-      setError("Unable to load dashboard data.");
-    } finally {
-      setLoading(false);
     }
+
   };
 
-  useEffect(() => {
-    getDashboardData();
-  }, []);
+
+  // ============================================================
+  // APPLICATION TREND
+  // ============================================================
+
+  const trendData = useMemo(() => {
+
+    const today =
+      new Date();
+
+
+    const days = [];
+
+
+    for (
+      let i = 6;
+      i >= 0;
+      i--
+    ) {
+
+      const date =
+        new Date(today);
+
+
+      date.setDate(
+        today.getDate() - i
+      );
+
+
+      const key =
+        date
+          .toISOString()
+          .slice(0, 10);
+
+
+      const label =
+        date.toLocaleDateString(
+          "en-IN",
+          {
+            day: "2-digit",
+            month: "short",
+          }
+        );
+
+
+      days.push({
+        key,
+        label,
+        count: 0,
+      });
+
+    }
+
+
+    applications.forEach(
+      (application) => {
+
+        if (
+          !application?.created_at
+        ) {
+          return;
+        }
+
+
+        const date =
+          new Date(
+            application.created_at
+          );
+
+
+        const key =
+          date
+            .toISOString()
+            .slice(0, 10);
+
+
+        const item =
+          days.find(
+            (day) =>
+              day.key === key
+          );
+
+
+        if (item) {
+          item.count += 1;
+        }
+
+      }
+    );
+
+
+    return days;
+
+  }, [applications]);
+
+
+  const maxTrend =
+    Math.max(
+      ...trendData.map(
+        (item) => item.count
+      ),
+      5
+    );
+
+
+  // ============================================================
+  // NAVIGATION
+  // ============================================================
+
+  const goTo = (path) => {
+
+    navigate(path);
+
+  };
+
+
+  // ============================================================
+  // LOADING
+  // ============================================================
 
   if (loading) {
+
     return (
-      <div className="admin-dashboard-page">
-        <div className="admin-loading">
-          <RefreshCw className="loading-icon" size={24} />
-          <span>Loading dashboard...</span>
+
+      <main className="admin-dashboard-page">
+
+        <div className="admin-dashboard-loading">
+
+          <Loader2
+            size={32}
+            className="admin-spin"
+          />
+
+          <p>
+            Loading dashboard...
+          </p>
+
         </div>
-      </div>
+
+      </main>
+
     );
+
   }
 
-  if (error) {
-    return (
-      <div className="admin-dashboard-page">
-        <div className="admin-error">
-          <h2>Something went wrong</h2>
-          <p>{error}</p>
 
-          <button
-            className="admin-refresh-btn"
-            onClick={getDashboardData}
-          >
-            <RefreshCw size={17} />
-            Try Again
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  /*
-    Your backend currently returns:
-
-    {
-      users: {
-        total,
-        active,
-        inactive
-      },
-
-      applications: {
-        total,
-        interested,
-        applied,
-        interview_scheduled,
-        offers,
-        rejected
-      },
-
-      gmail: {
-        connected_accounts
-      }
-    }
-  */
-
-  const users = data?.users || {};
-  const applications = data?.applications || {};
-  const gmail = data?.gmail || {};
-
-  const totalUsers = users.total || 0;
-  const activeUsers = users.active || 0;
-  const inactiveUsers = users.inactive || 0;
-
-  /*
-    Your dashboard endpoint doesn't currently return staff count,
-    so we calculate/display it only if the backend sends it.
-  */
-  const staffAdmins =
-    users.staff_admins ??
-    users.staff ??
-    users.admins ??
-    0;
-
-  const totalApplications = applications.total || 0;
-  const applied = applications.applied || 0;
-  const interviews = applications.interview_scheduled || 0;
-  const offers = applications.offers || 0;
-  const rejected = applications.rejected || 0;
-
-  const connectedAccounts = gmail.connected_accounts || 0;
+  // ============================================================
+  // RENDER
+  // ============================================================
 
   return (
-    <div className="admin-dashboard-page">
 
-      {/* =====================================================
-          HEADER
-      ===================================================== */}
+    <main className="admin-dashboard-page">
 
-      <div className="admin-dashboard-header">
+
+      {/* ========================================================
+          PAGE HEADER
+      ======================================================== */}
+
+      <section className="admin-dashboard-header">
 
         <div>
-          <div className="admin-eyebrow">
-            <span className="admin-eyebrow-dot"></span>
-            ADMINISTRATION
+
+          <div className="admin-dashboard-eyebrow">
+
+            <BarChart3 size={16} />
+
+            PLATFORM OVERVIEW
+
           </div>
 
-          <h1>Admin Dashboard</h1>
+
+          <h1>
+            Admin Dashboard
+          </h1>
+
 
           <p>
             Monitor and manage the JobTrack platform in real-time.
           </p>
+
         </div>
+
 
         <button
-          className="admin-date-button"
-          onClick={getDashboardData}
+          type="button"
+          className="admin-dashboard-refresh"
+          onClick={() =>
+            loadDashboard(true)
+          }
+          disabled={refreshing}
         >
-          <RefreshCw size={17} />
+
+          {refreshing ? (
+
+            <Loader2
+              size={17}
+              className="admin-spin"
+            />
+
+          ) : (
+
+            <RefreshCw size={17} />
+
+          )}
+
           Refresh
+
         </button>
 
-      </div>
+      </section>
 
 
-      {/* =====================================================
-          TOP USER STATISTICS
-      ===================================================== */}
+      {/* ========================================================
+          ERROR
+      ======================================================== */}
 
-      <section className="admin-section">
+      {error && (
 
-        <div className="admin-section-title-row">
-          <div>
-            <h2>Platform Overview</h2>
-            <p>Current JobTrack account activity.</p>
-          </div>
+        <div className="admin-dashboard-error">
+
+          <XCircle size={18} />
+
+          {error}
+
+        </div>
+
+      )}
+
+
+      {/* ========================================================
+          USER STATISTICS
+      ======================================================== */}
+
+      <section className="admin-dashboard-section">
+
+        <div className="admin-dashboard-section-heading">
+
+          <h2>
+            Users
+          </h2>
+
         </div>
 
 
-        <div className="admin-stat-grid">
+        <div className="admin-dashboard-user-stats">
 
-          {/* TOTAL USERS */}
 
-          <div className="admin-stat-card">
+          {/* TOTAL */}
 
-            <div className="admin-stat-icon blue">
-              <Users size={23} />
+          <div className="admin-dashboard-stat-card">
+
+            <div className="admin-dashboard-stat-icon blue">
+
+              <Users size={22} />
+
             </div>
 
-            <div className="admin-stat-content">
+            <div>
 
-              <span>Total Users</span>
+              <span>
+                Total Users
+              </span>
 
-              <strong>{totalUsers}</strong>
+              <strong>
+                {totalUsers}
+              </strong>
 
               <small>
-                <ArrowUpRight size={13} />
                 All registered accounts
               </small>
 
@@ -218,22 +580,27 @@ function AdminDashboard() {
           </div>
 
 
-          {/* ACTIVE USERS */}
+          {/* ACTIVE */}
 
-          <div className="admin-stat-card">
+          <div className="admin-dashboard-stat-card">
 
-            <div className="admin-stat-icon green">
-              <UserCheck size={23} />
+            <div className="admin-dashboard-stat-icon green">
+
+              <UserCheck size={22} />
+
             </div>
 
-            <div className="admin-stat-content">
+            <div>
 
-              <span>Active Users</span>
+              <span>
+                Active Users
+              </span>
 
-              <strong>{activeUsers}</strong>
+              <strong>
+                {activeUsers}
+              </strong>
 
               <small>
-                <ArrowUpRight size={13} />
                 Currently active
               </small>
 
@@ -242,22 +609,28 @@ function AdminDashboard() {
           </div>
 
 
-          {/* INACTIVE USERS */}
+          {/* INACTIVE */}
 
-          <div className="admin-stat-card">
+          <div className="admin-dashboard-stat-card">
 
-            <div className="admin-stat-icon red">
-              <UserX size={23} />
+            <div className="admin-dashboard-stat-icon red">
+
+              <UserX size={22} />
+
             </div>
 
-            <div className="admin-stat-content">
+            <div>
 
-              <span>Inactive Users</span>
+              <span>
+                Inactive Users
+              </span>
 
-              <strong>{inactiveUsers}</strong>
+              <strong>
+                {inactiveUsers}
+              </strong>
 
               <small>
-                Account access disabled
+                Disabled accounts
               </small>
 
             </div>
@@ -267,287 +640,366 @@ function AdminDashboard() {
 
           {/* STAFF */}
 
-          <div className="admin-stat-card">
+          <div className="admin-dashboard-stat-card">
 
-            <div className="admin-stat-icon purple">
-              <ShieldCheck size={23} />
+            <div className="admin-dashboard-stat-icon purple">
+
+              <ShieldCheck size={22} />
+
             </div>
 
-            <div className="admin-stat-content">
+            <div>
 
-              <span>Staff / Admins</span>
+              <span>
+                Staff / Admins
+              </span>
 
-              <strong>{staffAdmins}</strong>
+              <strong>
+                {
+                  recentUsers.filter(
+                    (user) =>
+                      user.is_staff
+                  ).length
+                }
+              </strong>
 
               <small>
-                Platform administrators
+                Staff accounts
               </small>
 
             </div>
 
           </div>
 
-        </div>
-
-      </section>
-
-
-      {/* =====================================================
-          APPLICATIONS + TREND
-      ===================================================== */}
-
-      <section className="admin-main-grid">
-
-        {/* APPLICATION OVERVIEW */}
-
-        <div className="admin-card applications-overview">
-
-          <div className="admin-card-header">
-
-            <div>
-              <h2>Applications Overview</h2>
-              <p>Current application pipeline.</p>
-            </div>
-
-            <div className="admin-card-header-icon">
-              <FileText size={20} />
-            </div>
-
-          </div>
-
-
-          <div className="application-stat-grid">
-
-            <div className="application-mini-card blue-card">
-
-              <div>
-                <span>Total</span>
-                <strong>{totalApplications}</strong>
-              </div>
-
-              <FileText size={23} />
-
-            </div>
-
-
-            <div className="application-mini-card green-card">
-
-              <div>
-                <span>Applied</span>
-                <strong>{applied}</strong>
-              </div>
-
-              <Send size={23} />
-
-            </div>
-
-
-            <div className="application-mini-card orange-card">
-
-              <div>
-                <span>Interviews</span>
-                <strong>{interviews}</strong>
-              </div>
-
-              <CalendarCheck size={23} />
-
-            </div>
-
-
-            <div className="application-mini-card purple-card">
-
-              <div>
-                <span>Offers</span>
-                <strong>{offers}</strong>
-              </div>
-
-              <Star size={23} />
-
-            </div>
-
-
-            <div className="application-mini-card red-card">
-
-              <div>
-                <span>Rejected</span>
-                <strong>{rejected}</strong>
-              </div>
-
-              <XCircle size={23} />
-
-            </div>
-
-          </div>
-
-        </div>
-
-
-        {/* APPLICATION TREND */}
-
-        <div className="admin-card trend-card">
-
-          <div className="admin-card-header">
-
-            <div>
-              <h2>Applications Trend</h2>
-              <p>Application activity overview.</p>
-            </div>
-
-            <select className="trend-select">
-              <option>Last 7 Days</option>
-              <option>Last 30 Days</option>
-              <option>Last 90 Days</option>
-            </select>
-
-          </div>
-
-
-          <div className="trend-chart">
-
-            <div className="chart-y-axis">
-              <span>20</span>
-              <span>15</span>
-              <span>10</span>
-              <span>5</span>
-              <span>0</span>
-            </div>
-
-
-            <div className="chart-area">
-
-              <div className="chart-grid-line line-1"></div>
-              <div className="chart-grid-line line-2"></div>
-              <div className="chart-grid-line line-3"></div>
-              <div className="chart-grid-line line-4"></div>
-              <div className="chart-grid-line line-5"></div>
-
-
-              <svg
-                className="trend-svg"
-                viewBox="0 0 700 240"
-                preserveAspectRatio="none"
-              >
-
-                <defs>
-
-                  <linearGradient
-                    id="chartGradient"
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop
-                      offset="0%"
-                      stopOpacity="0.20"
-                    />
-
-                    <stop
-                      offset="100%"
-                      stopOpacity="0"
-                    />
-                  </linearGradient>
-
-                </defs>
-
-
-                <path
-                  className="chart-fill"
-                  d="
-                    M 10 190
-                    L 120 165
-                    L 230 170
-                    L 340 130
-                    L 450 105
-                    L 560 135
-                    L 690 65
-                    L 690 220
-                    L 10 220
-                    Z
-                  "
-                />
-
-
-                <polyline
-                  className="chart-line"
-                  points="
-                    10,190
-                    120,165
-                    230,170
-                    340,130
-                    450,105
-                    560,135
-                    690,65
-                  "
-                />
-
-
-                <circle cx="10" cy="190" r="5" />
-                <circle cx="120" cy="165" r="5" />
-                <circle cx="230" cy="170" r="5" />
-                <circle cx="340" cy="130" r="5" />
-                <circle cx="450" cy="105" r="5" />
-                <circle cx="560" cy="135" r="5" />
-                <circle cx="690" cy="65" r="5" />
-
-              </svg>
-
-
-              <div className="chart-x-axis">
-
-                <span>26 Aug</span>
-                <span>27 Aug</span>
-                <span>28 Aug</span>
-                <span>29 Aug</span>
-                <span>30 Aug</span>
-                <span>31 Aug</span>
-                <span>01 Sep</span>
-
-              </div>
-
-            </div>
-
-          </div>
 
         </div>
 
       </section>
 
 
-      {/* =====================================================
-          BOTTOM SECTION
-      ===================================================== */}
+      {/* ========================================================
+          APPLICATIONS
+      ======================================================== */}
 
-      <section className="admin-bottom-grid">
+      <section className="admin-dashboard-section">
+
+        <div className="admin-dashboard-section-heading">
+
+          <div>
+
+            <h2>
+              Applications
+            </h2>
+
+            <p>
+              Platform-wide application activity
+            </p>
+
+          </div>
+
+        </div>
 
 
-        {/* GMAIL */}
+        <div className="admin-dashboard-application-layout">
 
-        <div className="admin-card gmail-card">
 
-          <div className="admin-card-header">
+          {/* APPLICATION OVERVIEW */}
 
-            <div>
-              <h2>Gmail Integration</h2>
-              <p>Connected Gmail accounts.</p>
+          <div className="admin-dashboard-panel">
+
+            <div className="admin-dashboard-panel-header">
+
+              <div>
+
+                <h3>
+                  Applications Overview
+                </h3>
+
+                <p>
+                  Current application pipeline
+                </p>
+
+              </div>
+
+              <Briefcase size={22} />
+
             </div>
 
-            <Mail size={22} />
+
+            <div className="admin-dashboard-application-grid">
+
+
+              <div className="application-mini-card blue">
+
+                <FileText size={20} />
+
+                <span>
+                  Total
+                </span>
+
+                <strong>
+                  {totalApplications}
+                </strong>
+
+              </div>
+
+
+              <div className="application-mini-card green">
+
+                <CheckCircle2 size={20} />
+
+                <span>
+                  Applied
+                </span>
+
+                <strong>
+                  {applied}
+                </strong>
+
+              </div>
+
+
+              <div className="application-mini-card purple">
+
+                <CalendarDays size={20} />
+
+                <span>
+                  Interviews
+                </span>
+
+                <strong>
+                  {interviews}
+                </strong>
+
+              </div>
+
+
+              <div className="application-mini-card orange">
+
+                <Trophy size={20} />
+
+                <span>
+                  Offers
+                </span>
+
+                <strong>
+                  {offers}
+                </strong>
+
+              </div>
+
+
+              <div className="application-mini-card red">
+
+                <XCircle size={20} />
+
+                <span>
+                  Rejected
+                </span>
+
+                <strong>
+                  {rejected}
+                </strong>
+
+              </div>
+
+
+              <div className="application-mini-card gray">
+
+                <Briefcase size={20} />
+
+                <span>
+                  Interested
+                </span>
+
+                <strong>
+                  {interested}
+                </strong>
+
+              </div>
+
+            </div>
+
+
+            <button
+              type="button"
+              className="admin-dashboard-panel-link"
+              onClick={() =>
+                goTo(
+                  "/admin/applications"
+                )
+              }
+            >
+
+              View all applications
+
+              <ArrowUpRight size={16} />
+
+            </button>
 
           </div>
 
 
-          <div className="gmail-content">
+          {/* TREND */}
 
-            <div className="gmail-icon">
-              <Mail size={35} />
+          <div className="admin-dashboard-panel">
+
+            <div className="admin-dashboard-panel-header">
+
+              <div>
+
+                <h3>
+                  Applications Trend
+                </h3>
+
+                <p>
+                  Last 7 days
+                </p>
+
+              </div>
+
+              <BarChart3 size={22} />
+
             </div>
+
+
+            <div className="admin-dashboard-chart">
+
+              <div className="admin-chart-y">
+
+                <span>
+                  {maxTrend}
+                </span>
+
+                <span>
+                  {Math.round(
+                    maxTrend / 2
+                  )}
+                </span>
+
+                <span>
+                  0
+                </span>
+
+              </div>
+
+
+              <div className="admin-chart-area">
+
+                <div className="admin-chart-bars">
+
+                  {trendData.map(
+                    (item) => {
+
+                      const height =
+                        item.count === 0
+                          ? 3
+                          : Math.max(
+                              8,
+                              (
+                                item.count /
+                                maxTrend
+                              ) * 100
+                            );
+
+
+                      return (
+
+                        <div
+                          className="admin-chart-column"
+                          key={item.key}
+                        >
+
+                          <div className="admin-chart-value">
+
+                            {item.count}
+
+                          </div>
+
+
+                          <div
+                            className="admin-chart-bar"
+                            style={{
+                              height: `${height}%`,
+                            }}
+                          />
+
+
+                          <span>
+                            {item.label}
+                          </span>
+
+                        </div>
+
+                      );
+
+                    }
+                  )}
+
+                </div>
+
+              </div>
+
+            </div>
+
+          </div>
+
+
+        </div>
+
+      </section>
+
+
+      {/* ========================================================
+          LOWER CARDS
+      ======================================================== */}
+
+      <section className="admin-dashboard-lower-grid">
+
+
+        {/* ======================================================
+            GMAIL
+        ====================================================== */}
+
+        <div className="admin-dashboard-card">
+
+          <div className="admin-dashboard-card-heading">
 
             <div>
 
-              <span>Connected Accounts</span>
+              <h3>
+                Gmail Integration
+              </h3>
 
-              <strong>{connectedAccounts}</strong>
+              <p>
+                Connected Gmail accounts.
+              </p>
+
+            </div>
+
+            <Mail size={24} />
+
+          </div>
+
+
+          <div className="admin-dashboard-gmail-box">
+
+            <div className="admin-dashboard-gmail-icon">
+
+              <Mail size={28} />
+
+            </div>
+
+
+            <div>
+
+              <span>
+                Connected Accounts
+              </span>
+
+              <strong>
+                {connectedGmail}
+              </strong>
 
               <small>
                 Users connected to Gmail
@@ -558,179 +1010,309 @@ function AdminDashboard() {
           </div>
 
 
-          <button className="secondary-action">
+          <button
+            type="button"
+            className="admin-dashboard-outline-button"
+            onClick={() =>
+              goTo("/admin/users")
+            }
+          >
+
             View Details
-            <ArrowUpRight size={16} />
+
+            <ArrowUpRight size={17} />
+
           </button>
 
         </div>
 
 
-        {/* RECENT USERS */}
+        {/* ======================================================
+            RECENT USERS
+        ====================================================== */}
 
-        <div className="admin-card recent-users-card">
+        <div className="admin-dashboard-card">
 
-          <div className="admin-card-header">
+          <div className="admin-dashboard-card-heading">
 
             <div>
-              <h2>Recent Users</h2>
-              <p>Latest platform accounts.</p>
+
+              <h3>
+                Recent Users
+              </h3>
+
+              <p>
+                Latest platform accounts.
+              </p>
+
             </div>
 
-            <button className="view-all-btn">
+
+            <button
+              type="button"
+              className="admin-dashboard-view-all"
+              onClick={() =>
+                goTo("/admin/users")
+              }
+            >
+
               View All
+
             </button>
 
           </div>
 
 
-          <div className="recent-user">
+          <div className="admin-dashboard-recent-users">
 
-            <div className="user-avatar">
-              SS
-            </div>
+            {recentUsers
+              .slice(0, 3)
+              .map((user) => (
 
-            <div className="user-info">
+                <button
+                  type="button"
+                  className="admin-dashboard-user-row"
+                  key={user.id}
+                  onClick={() =>
+                    goTo(
+                      `/admin/users?user=${user.id}`
+                    )
+                  }
+                >
 
-              <strong>
-                Sai sidhartha Sriramoju
-              </strong>
+                  <div className="admin-dashboard-user-avatar">
 
-              <span>
-                Recent account
-              </span>
+                    {getInitials(user)}
 
-            </div>
-
-            <span className="active-badge">
-              Active
-            </span>
-
-          </div>
-
-
-          <div className="recent-user">
-
-            <div className="user-avatar">
-              J
-            </div>
-
-            <div className="user-info">
-
-              <strong>
-                jobtrackadmin
-              </strong>
-
-              <span>
-                Administrator
-              </span>
-
-            </div>
-
-            <span className="active-badge">
-              Active
-            </span>
-
-          </div>
+                  </div>
 
 
-          <div className="recent-user">
+                  <div className="admin-dashboard-user-info">
 
-            <div className="user-avatar">
-              S
-            </div>
+                    <strong>
+                      {getDisplayName(user)}
+                    </strong>
 
-            <div className="user-info">
+                    <span>
+                      {user.email ||
+                        "No email"}
+                    </span>
 
-              <strong>
-                Saimohith
-              </strong>
+                  </div>
 
-              <span>
-                JobTrack member
-              </span>
 
-            </div>
+                  <span
+                    className={
+                      user.is_active
+                        ? "admin-dashboard-active-pill"
+                        : "admin-dashboard-inactive-pill"
+                    }
+                  >
 
-            <span className="active-badge">
-              Active
-            </span>
+                    {user.is_active
+                      ? "Active"
+                      : "Inactive"}
+
+                  </span>
+
+                </button>
+
+              ))}
+
+
+            {recentUsers.length === 0 && (
+
+              <div className="admin-dashboard-empty">
+
+                <Users size={22} />
+
+                <span>
+                  No users found.
+                </span>
+
+              </div>
+
+            )}
 
           </div>
 
         </div>
 
 
-        {/* QUICK ACTIONS */}
+        {/* ======================================================
+            QUICK ACTIONS
+        ====================================================== */}
 
-        <div className="admin-card quick-actions-card">
+        <div className="admin-dashboard-card">
 
-          <div className="admin-card-header">
+          <div className="admin-dashboard-card-heading">
 
             <div>
-              <h2>Quick Actions</h2>
-              <p>Manage your platform.</p>
+
+              <h3>
+                Quick Actions
+              </h3>
+
+              <p>
+                Manage your platform.
+              </p>
+
             </div>
 
-            <Settings size={21} />
+            <Settings size={24} />
 
           </div>
 
 
-          <div className="quick-actions-grid">
+          <div className="admin-dashboard-actions-grid">
 
-            <button className="quick-action blue-action">
-              <Users size={22} />
-              <span>Manage Users</span>
+
+            {/* USERS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action blue"
+              onClick={() =>
+                goTo("/admin/users")
+              }
+            >
+
+              <Users size={23} />
+
+              <span>
+                Manage Users
+              </span>
+
             </button>
 
 
-            <button className="quick-action green-action">
-              <FileText size={22} />
-              <span>Applications</span>
+            {/* APPLICATIONS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action green"
+              onClick={() =>
+                goTo(
+                  "/admin/applications"
+                )
+              }
+            >
+
+              <FileText size={23} />
+
+              <span>
+                Applications
+              </span>
+
             </button>
 
 
-            <button className="quick-action purple-action">
-              <CreditCard size={22} />
-              <span>Subscriptions</span>
+            {/* SUBSCRIPTIONS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action purple"
+              onClick={() =>
+                goTo(
+                  "/admin/subscriptions"
+                )
+              }
+            >
+
+              <CreditCard size={23} />
+
+              <span>
+                Subscriptions
+              </span>
+
             </button>
 
 
-            <button className="quick-action orange-action">
-              <CreditCard size={22} />
-              <span>Payments</span>
+            {/* PAYMENTS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action orange"
+              onClick={() =>
+                goTo(
+                  "/admin/payments"
+                )
+              }
+            >
+
+              <CreditCard size={23} />
+
+              <span>
+                Payments
+              </span>
+
             </button>
 
 
-            <button className="quick-action red-action">
-              <BarChart3 size={22} />
-              <span>Analytics</span>
+            {/* ANALYTICS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action red"
+              onClick={() =>
+                goTo(
+                  "/admin/analytics"
+                )
+              }
+            >
+
+              <BarChart3 size={23} />
+
+              <span>
+                Analytics
+              </span>
+
             </button>
 
 
-            <button className="quick-action gray-action">
-              <Settings size={22} />
-              <span>Settings</span>
+            {/* SETTINGS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action gray"
+              onClick={() =>
+                goTo("/admin/settings")
+              }
+            >
+
+              <Settings size={23} />
+
+              <span>
+                Settings
+              </span>
+
             </button>
+
 
           </div>
 
         </div>
+
 
       </section>
 
 
-      {/* =====================================================
+      {/* ========================================================
           FOOTER
-      ===================================================== */}
+      ======================================================== */}
 
-      <footer className="admin-footer">
+      <footer className="admin-dashboard-footer">
+
         © 2026 JobTrack. All rights reserved.
+
       </footer>
 
-    </div>
+
+    </main>
+
   );
+
 }
+
 
 export default AdminDashboard;

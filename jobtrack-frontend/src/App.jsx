@@ -42,6 +42,10 @@ import ResumeBuilder from "./pages/ResumeBuilder";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminUsers from "./pages/AdminUsers";
 import AdminApplications from "./pages/AdminApplications";
+import AdminSubscriptions from "./pages/AdminSubscriptions";
+import AdminPayments from "./pages/AdminPayments";
+import AdminAnalytics from "./pages/AdminAnalytics";
+import AdminSettings from "./pages/AdminSettings";
 
 import "./App.css";
 
@@ -74,10 +78,16 @@ function getStoredUser() {
    ========================================================= */
 
 function AdminRoute({ user, page = "dashboard" }) {
+  // ------------------------------------------------------------
+  // 1. User must be logged in
+  // ------------------------------------------------------------
   if (!user) {
     return <Navigate to="/" replace />;
   }
 
+  // ------------------------------------------------------------
+  // 2. Only staff / superuser can access admin pages
+  // ------------------------------------------------------------
   const isAdmin =
     user.is_staff === true ||
     user.is_superuser === true;
@@ -86,9 +96,37 @@ function AdminRoute({ user, page = "dashboard" }) {
     return <Navigate to="/" replace />;
   }
 
+  // ------------------------------------------------------------
+  // 3. Admin page routing
+  // ------------------------------------------------------------
+
   if (page === "users") {
     return <AdminUsers />;
   }
+
+  if (page === "applications") {
+    return <AdminApplications />;
+  }
+
+  if (page === "subscriptions") {
+    return <AdminSubscriptions />;
+  }
+
+  if (page === "payments") {
+    return <AdminPayments />;
+  }
+
+  if (page === "analytics") {
+    return <AdminAnalytics />;
+  }
+
+  if (page === "settings") {
+    return <AdminSettings />;
+  }
+
+  // ------------------------------------------------------------
+  // 4. Default admin page
+  // ------------------------------------------------------------
 
   return <AdminDashboard />;
 }
@@ -521,7 +559,27 @@ function AuthenticatedApp({
               path="/admin/applications"
               element={<AdminApplications />}
           />
-
+          <Route
+              path="/admin/subscriptions"
+              element={<AdminSubscriptions />}
+          />
+          <Route
+            path="/admin/payments"
+            element={<AdminPayments />}
+          />
+          <Route
+            path="/admin/analytics"
+            element={<AdminAnalytics />}
+          />
+          <Route
+            path="/admin/settings"
+            element={
+              <AdminRoute
+                user={user}
+                page="settings"
+              />
+            }
+          />
         </Routes>
 
 

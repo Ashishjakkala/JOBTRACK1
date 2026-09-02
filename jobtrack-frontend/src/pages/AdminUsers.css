@@ -737,3 +737,554 @@
   }
 
 }
+/* ============================================================
+   CLICKABLE USER
+   ============================================================ */
+
+.admin-clickable-user {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+
+.admin-clickable-user:hover strong {
+  color: #008f7a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+
+/* ============================================================
+   USER DETAILS MODAL
+   ============================================================ */
+
+.admin-user-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 30px;
+
+  background: rgba(10, 20, 35, 0.45);
+
+  backdrop-filter: blur(5px);
+}
+
+
+.admin-user-modal {
+  width: min(1000px, 95vw);
+  max-height: 90vh;
+
+  overflow-y: auto;
+
+  background: #ffffff;
+
+  border: 1px solid #e2e8f0;
+  border-radius: 22px;
+
+  box-shadow:
+    0 25px 70px rgba(15, 23, 42, 0.2);
+
+  animation: adminModalIn 0.2s ease;
+}
+
+
+@keyframes adminModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+
+/* ============================================================
+   MODAL HEADER
+   ============================================================ */
+
+.admin-user-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding: 18px 22px;
+
+  border-bottom: 1px solid #e8edf2;
+}
+
+
+.admin-modal-back,
+.admin-modal-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  border: 0;
+  background: transparent;
+
+  cursor: pointer;
+
+  color: #64748b;
+
+  font-size: 14px;
+  font-weight: 600;
+}
+
+
+.admin-modal-back:hover {
+  color: #008f7a;
+}
+
+
+.admin-modal-close {
+  width: 36px;
+  height: 36px;
+
+  justify-content: center;
+
+  border-radius: 10px;
+}
+
+
+.admin-modal-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+
+/* ============================================================
+   PROFILE HERO
+   ============================================================ */
+
+.admin-user-detail-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+
+  padding: 28px 30px;
+
+  background:
+    linear-gradient(
+      120deg,
+      #effaf8 0%,
+      #f7f8ff 100%
+    );
+
+  border-bottom: 1px solid #e8edf2;
+}
+
+
+.admin-user-detail-avatar {
+  width: 68px;
+  height: 68px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  border-radius: 18px;
+
+  background: linear-gradient(
+    135deg,
+    #0ca58f,
+    #5870dc
+  );
+
+  color: #ffffff;
+
+  font-size: 22px;
+  font-weight: 700;
+
+  box-shadow:
+    0 10px 25px rgba(12, 165, 143, 0.18);
+}
+
+
+.admin-user-detail-hero h2 {
+  margin: 0 0 5px;
+
+  color: #0f172a;
+
+  font-size: 25px;
+}
+
+
+.admin-user-detail-hero p {
+  margin: 0 0 10px;
+
+  color: #64748b;
+
+  font-size: 14px;
+}
+
+
+.admin-user-detail-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+
+/* ============================================================
+   DETAILS CONTENT
+   ============================================================ */
+
+.admin-user-details-content {
+  padding: 26px 30px 35px;
+}
+
+
+.admin-detail-section {
+  padding: 24px 0;
+
+  border-bottom: 1px solid #e8edf2;
+}
+
+
+.admin-detail-section:last-child {
+  border-bottom: 0;
+}
+
+
+.admin-detail-section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  margin-bottom: 20px;
+
+  color: #008f7a;
+}
+
+
+.admin-detail-section-title h3 {
+  margin: 0 0 3px;
+
+  color: #0f172a;
+
+  font-size: 17px;
+}
+
+
+.admin-detail-section-title p {
+  margin: 0;
+
+  color: #94a3b8;
+
+  font-size: 13px;
+}
+
+
+/* ============================================================
+   DETAIL GRID
+   ============================================================ */
+
+.admin-detail-grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
+  gap: 12px;
+}
+
+
+.admin-detail-item {
+  padding: 15px 17px;
+
+  border: 1px solid #e7ecf1;
+  border-radius: 12px;
+
+  background: #fbfcfd;
+}
+
+
+.admin-detail-item span {
+  display: block;
+
+  margin-bottom: 6px;
+
+  color: #94a3b8;
+
+  font-size: 12px;
+}
+
+
+.admin-detail-item strong {
+  display: block;
+
+  color: #172033;
+
+  font-size: 14px;
+
+  word-break: break-word;
+}
+
+
+/* ============================================================
+   HIGHLIGHT
+   ============================================================ */
+
+.admin-detail-highlight {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  padding: 17px;
+
+  border-radius: 14px;
+
+  background: #f1faf8;
+
+  color: #008f7a;
+}
+
+
+.admin-detail-highlight strong {
+  display: block;
+
+  margin-bottom: 3px;
+
+  color: #172033;
+}
+
+
+.admin-detail-highlight span {
+  display: block;
+
+  color: #64748b;
+
+  font-size: 13px;
+}
+
+
+/* ============================================================
+   EMPTY STATE
+   ============================================================ */
+
+.admin-detail-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 18px;
+
+  border: 1px dashed #d9e1e8;
+  border-radius: 12px;
+
+  color: #94a3b8;
+
+  font-size: 14px;
+}
+
+
+/* ============================================================
+   APPLICATION STATS
+   ============================================================ */
+
+.admin-detail-application-stats {
+  display: grid;
+
+  grid-template-columns:
+    repeat(5, minmax(0, 1fr));
+
+  gap: 10px;
+}
+
+
+.admin-detail-application-stats > div {
+  padding: 15px;
+
+  border: 1px solid #e7ecf1;
+  border-radius: 12px;
+
+  background: #fbfcfd;
+
+  text-align: center;
+}
+
+
+.admin-detail-application-stats span {
+  display: block;
+
+  margin-bottom: 5px;
+
+  color: #94a3b8;
+
+  font-size: 12px;
+}
+
+
+.admin-detail-application-stats strong {
+  color: #0f172a;
+
+  font-size: 20px;
+}
+
+
+/* ============================================================
+   APPLICATION / PAYMENT LIST
+   ============================================================ */
+
+.admin-detail-application-list,
+.admin-payment-list {
+  display: flex;
+  flex-direction: column;
+
+  border: 1px solid #e7ecf1;
+
+  border-radius: 13px;
+
+  overflow: hidden;
+}
+
+
+.admin-detail-application-row,
+.admin-payment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 20px;
+
+  padding: 15px 17px;
+
+  border-bottom: 1px solid #e7ecf1;
+}
+
+
+.admin-detail-application-row:last-child,
+.admin-payment-row:last-child {
+  border-bottom: 0;
+}
+
+
+.admin-detail-application-row strong,
+.admin-payment-row strong {
+  display: block;
+
+  margin-bottom: 4px;
+
+  color: #172033;
+
+  font-size: 14px;
+}
+
+
+.admin-detail-application-row span,
+.admin-payment-row span {
+  display: block;
+
+  color: #64748b;
+
+  font-size: 13px;
+}
+
+
+.admin-detail-application-row small,
+.admin-payment-row small {
+  display: block;
+
+  margin-top: 4px;
+
+  color: #94a3b8;
+
+  font-size: 11px;
+}
+
+
+.admin-application-status {
+  padding: 5px 9px;
+
+  border-radius: 999px;
+
+  background: #f1f5f9;
+
+  color: #475569 !important;
+
+  font-size: 11px !important;
+  font-weight: 600;
+}
+
+
+/* ============================================================
+   LOADING
+   ============================================================ */
+
+.admin-user-details-loading {
+  min-height: 300px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  gap: 12px;
+
+  color: #64748b;
+}
+
+
+.admin-user-details-loading p {
+  margin: 0;
+
+  font-size: 14px;
+}
+
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 700px) {
+
+  .admin-user-modal-overlay {
+    padding: 10px;
+  }
+
+  .admin-user-modal {
+    width: 100%;
+    max-height: 95vh;
+
+    border-radius: 16px;
+  }
+
+  .admin-user-detail-hero {
+    padding: 22px;
+  }
+
+  .admin-user-details-content {
+    padding: 20px;
+  }
+
+  .admin-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-detail-application-stats {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-detail-application-row,
+  .admin-payment-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+}

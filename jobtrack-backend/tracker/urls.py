@@ -21,6 +21,7 @@ from .views import (
     admin_subscriptions,
     admin_payments,
     admin_subscription_stats,
+    admin_user_detail,
 
 
 
@@ -525,6 +526,11 @@ urlpatterns = [
         "admin/users/",
         admin_users,
         name="admin-users"
+    ),
+    path(
+        "admin/users/<int:user_id>/",
+        admin_user_detail,
+        name="admin-user-detail"
     ),
     path(
         "admin/users/<int:user_id>/status/",

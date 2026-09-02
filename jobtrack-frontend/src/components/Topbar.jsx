@@ -308,14 +308,12 @@ const SEARCH_ITEMS = [
   },
 ];
 
-
 /* =========================================================
    CONSTANTS
    ========================================================= */
 
 const SEARCH_HISTORY_KEY = "jobtrackSearchHistory";
 const MAX_HISTORY = 15;
-
 
 /* =========================================================
    NORMALIZE SEARCH
@@ -328,7 +326,6 @@ const normalize = (value = "") => {
     .replace(/\s+/g, " ")
     .trim();
 };
-
 
 /* =========================================================
    LOAD SEARCH HISTORY
@@ -350,7 +347,6 @@ const getSearchHistory = () => {
   }
 };
 
-
 /* =========================================================
    TOPBAR
    ========================================================= */
@@ -370,8 +366,10 @@ function Topbar({ onLogout }) {
     useState(getSearchHistory);
 
   const [notifications, setNotifications] = useState([]);
+
   const [unreadNotificationCount, setUnreadNotificationCount] =
     useState(0);
+
   const [notificationsLoading, setNotificationsLoading] =
     useState(false);
 
@@ -383,7 +381,6 @@ function Topbar({ onLogout }) {
     return localStorage.getItem("jobtrack_profile_photo") || "";
   });
 
-
   /* =========================================================
      REFS
      ========================================================= */
@@ -394,14 +391,10 @@ function Topbar({ onLogout }) {
 
   const searchRef = useRef(null);
 
+  /* =========================================================
+     LOGGED-IN USER
+     ========================================================= */
 
-  // =========================================================
-  // LOGGED-IN USER
-  // =========================================================
-  //
-  // Read the same "user" object saved during login.
-  // Prefer the real username. If it is missing, fall back to
-  // name/first_name, then the email prefix.
   let user = {};
 
   try {
@@ -411,7 +404,11 @@ function Topbar({ onLogout }) {
       user = JSON.parse(storedUser);
     }
   } catch (error) {
-    console.error("Failed to read logged-in user:", error);
+    console.error(
+      "Failed to read logged-in user:",
+      error
+    );
+
     user = {};
   }
 
@@ -419,7 +416,9 @@ function Topbar({ onLogout }) {
     user?.username ||
     user?.name ||
     user?.first_name ||
-    (user?.email ? user.email.split("@")[0] : "") ||
+    (user?.email
+      ? user.email.split("@")[0]
+      : "") ||
     "User";
 
   const isAdmin =
@@ -430,7 +429,6 @@ function Topbar({ onLogout }) {
     ? "Administrator"
     : "Career Pro";
 
-
   const initials = userName
     .split(" ")
     .filter(Boolean)
@@ -439,13 +437,11 @@ function Topbar({ onLogout }) {
     .substring(0, 2)
     .toUpperCase();
 
-
   /* =========================================================
      SEARCH QUERY
      ========================================================= */
 
   const searchQuery = normalize(searchText);
-
 
   /* =========================================================
      SEARCH SUGGESTIONS
@@ -463,13 +459,11 @@ function Topbar({ onLogout }) {
 
             let score = 0;
 
-
             /* Exact page name */
 
             if (label === searchQuery) {
               score += 150;
             }
-
 
             /* Page starts with search */
 
@@ -477,13 +471,11 @@ function Topbar({ onLogout }) {
               score += 110;
             }
 
-
             /* Page contains search */
 
             if (label.includes(searchQuery)) {
               score += 80;
             }
-
 
             /* Description */
 
@@ -493,13 +485,11 @@ function Topbar({ onLogout }) {
               score += 50;
             }
 
-
             /* Keywords */
 
             item.keywords.forEach((keyword) => {
               const normalizedKeyword =
                 normalize(keyword);
-
 
               /* Exact keyword */
 
@@ -508,7 +498,6 @@ function Topbar({ onLogout }) {
               ) {
                 score += 120;
               }
-
 
               /* Keyword starts */
 
@@ -520,7 +509,6 @@ function Topbar({ onLogout }) {
                 score += 90;
               }
 
-
               /* Keyword contains */
 
               else if (
@@ -530,7 +518,6 @@ function Topbar({ onLogout }) {
               ) {
                 score += 60;
               }
-
 
               /* Multiple words */
 
@@ -559,7 +546,6 @@ function Topbar({ onLogout }) {
               }
             });
 
-
             return {
               ...item,
               score,
@@ -582,7 +568,6 @@ function Topbar({ onLogout }) {
 
           .slice(0, 7);
 
-
   /* =========================================================
      FILTER HISTORY
      ========================================================= */
@@ -596,9 +581,8 @@ function Topbar({ onLogout }) {
           )
         );
 
-
   /* =========================================================
-     SAVE HISTORY
+     SAVE SEARCH HISTORY
      ========================================================= */
 
   const saveSearchHistory = (query, path) => {
@@ -640,7 +624,6 @@ function Topbar({ onLogout }) {
     });
   };
 
-
   /* =========================================================
      DELETE ONE HISTORY ITEM
      ========================================================= */
@@ -665,7 +648,6 @@ function Topbar({ onLogout }) {
     });
   };
 
-
   /* =========================================================
      CLEAR ALL HISTORY
      ========================================================= */
@@ -680,17 +662,34 @@ function Topbar({ onLogout }) {
     setSearchHistory([]);
   };
 
+  /* =========================================================
+     RESOLVE SEARCH PATH
+     ========================================================= */
+
+  const resolveSearchPath = (item) => {
+    if (
+      isAdmin &&
+      item.id === "settings"
+    ) {
+      return "/admin/settings";
+    }
+
+    return item.path;
+  };
 
   /* =========================================================
-     NAVIGATE TO RESULT
+     NAVIGATE TO SEARCH RESULT
      ========================================================= */
 
   const navigateToSearchResult = (item) => {
     const query = searchText.trim();
 
+    const targetPath =
+      resolveSearchPath(item);
+
     saveSearchHistory(
       query,
-      item.path
+      targetPath
     );
 
     setSearchText("");
@@ -701,18 +700,33 @@ function Topbar({ onLogout }) {
 
     setNotificationsOpen(false);
 
-    window.location.href = item.path;
+    window.location.href =
+      targetPath;
   };
-
 
   /* =========================================================
      NAVIGATE TO HISTORY
      ========================================================= */
 
   const navigateToHistory = (item) => {
+    let targetPath = item.path;
+
+    /*
+     * If an admin previously searched Settings,
+     * make sure the history item still goes to
+     * admin settings.
+     */
+
+    if (
+      isAdmin &&
+      targetPath === "/settings"
+    ) {
+      targetPath = "/admin/settings";
+    }
+
     saveSearchHistory(
       item.query,
-      item.path
+      targetPath
     );
 
     setSearchText("");
@@ -723,9 +737,9 @@ function Topbar({ onLogout }) {
 
     setNotificationsOpen(false);
 
-    window.location.href = item.path;
+    window.location.href =
+      targetPath;
   };
-
 
   /* =========================================================
      UNKNOWN SEARCH
@@ -743,15 +757,18 @@ function Topbar({ onLogout }) {
         query
       )}`;
 
-    saveSearchHistory(query, path);
+    saveSearchHistory(
+      query,
+      path
+    );
 
     setSearchText("");
 
     setSearchFocused(false);
 
-    window.location.href = path;
+    window.location.href =
+      path;
   };
-
 
   /* =========================================================
      SEARCH SUBMIT
@@ -764,10 +781,9 @@ function Topbar({ onLogout }) {
       return;
     }
 
-
-    /* Matching page */
-
-    if (searchSuggestions.length > 0) {
+    if (
+      searchSuggestions.length > 0
+    ) {
       navigateToSearchResult(
         searchSuggestions[0]
       );
@@ -775,12 +791,8 @@ function Topbar({ onLogout }) {
       return;
     }
 
-
-    /* No page match */
-
     handleUnknownSearch();
   };
-
 
   /* =========================================================
      SEARCH CHANGE
@@ -798,7 +810,6 @@ function Topbar({ onLogout }) {
     setNotificationsOpen(false);
   };
 
-
   /* =========================================================
      CLEAR SEARCH TEXT
      ========================================================= */
@@ -808,7 +819,6 @@ function Topbar({ onLogout }) {
 
     setSearchFocused(true);
   };
-
 
   /* =========================================================
      CLICK OUTSIDE
@@ -825,7 +835,6 @@ function Topbar({ onLogout }) {
         setProfileOpen(false);
       }
 
-
       if (
         notificationRef.current &&
         !notificationRef.current.contains(
@@ -834,7 +843,6 @@ function Topbar({ onLogout }) {
       ) {
         setNotificationsOpen(false);
       }
-
 
       if (
         searchRef.current &&
@@ -846,12 +854,10 @@ function Topbar({ onLogout }) {
       }
     };
 
-
     document.addEventListener(
       "mousedown",
       handleClickOutside
     );
-
 
     return () => {
       document.removeEventListener(
@@ -860,7 +866,6 @@ function Topbar({ onLogout }) {
       );
     };
   }, []);
-
 
   /* =========================================================
      ESCAPE KEY
@@ -877,12 +882,10 @@ function Topbar({ onLogout }) {
       }
     };
 
-
     document.addEventListener(
       "keydown",
       handleKeyDown
     );
-
 
     return () => {
       document.removeEventListener(
@@ -892,51 +895,77 @@ function Topbar({ onLogout }) {
     };
   }, []);
 
-
   /* =========================================================
      NOTIFICATION API
      ========================================================= */
 
   const getAccessToken = () => {
-    return localStorage.getItem("access");
+    return localStorage.getItem(
+      "access"
+    );
   };
 
   const fetchNotifications = async () => {
-    const token = localStorage.getItem("access");
+    const token =
+      getAccessToken();
 
     if (!token) {
       setNotifications([]);
+
       setUnreadNotificationCount(0);
+
       return;
     }
 
     setNotificationsLoading(true);
 
     try {
-      const response = await client.get("/notifications/");
+      const response =
+        await client.get(
+          "/notifications/"
+        );
 
-      const data = response?.data || {};
+      const data =
+        response?.data || {};
 
-      const items = Array.isArray(data)
-        ? data
-        : Array.isArray(data.notifications)
-          ? data.notifications
-          : Array.isArray(data.results)
-            ? data.results
-            : [];
+      const items =
+        Array.isArray(data)
+          ? data
+          : Array.isArray(
+              data.notifications
+            )
+            ? data.notifications
+            : Array.isArray(
+                data.results
+              )
+              ? data.results
+              : [];
 
       const unread =
-        typeof data.unread_count === "number"
+        typeof data.unread_count ===
+        "number"
           ? data.unread_count
-          : items.filter((item) => !item.is_read).length;
+          : items.filter(
+              (item) =>
+                !item.is_read
+            ).length;
 
       setNotifications(items);
-      setUnreadNotificationCount(unread);
-    } catch (error) {
-      console.error("Failed to load notifications:", error);
 
-      if (error?.response?.status === 401) {
+      setUnreadNotificationCount(
+        unread
+      );
+    } catch (error) {
+      console.error(
+        "Failed to load notifications:",
+        error
+      );
+
+      if (
+        error?.response?.status === 401
+      ) {
         setNotifications([]);
+
         setUnreadNotificationCount(0);
       }
     } finally {
@@ -944,13 +973,20 @@ function Topbar({ onLogout }) {
     }
   };
 
+  /* =========================================================
+     MARK NOTIFICATION READ
+     ========================================================= */
+
   const markNotificationRead = async (
     event,
     notificationId
   ) => {
     event?.stopPropagation();
 
-    if (!notificationId || !localStorage.getItem("access")) {
+    if (
+      !notificationId ||
+      !getAccessToken()
+    ) {
       return;
     }
 
@@ -959,16 +995,25 @@ function Topbar({ onLogout }) {
         `/notifications/${notificationId}/read/`
       );
 
-      setNotifications((previous) =>
-        previous.map((item) =>
-          item.id === notificationId
-            ? { ...item, is_read: true }
-            : item
-        )
+      setNotifications(
+        (previous) =>
+          previous.map((item) =>
+            item.id ===
+            notificationId
+              ? {
+                  ...item,
+                  is_read: true,
+                }
+              : item
+          )
       );
 
-      setUnreadNotificationCount((previous) =>
-        Math.max(0, previous - 1)
+      setUnreadNotificationCount(
+        (previous) =>
+          Math.max(
+            0,
+            previous - 1
+          )
       );
     } catch (error) {
       console.error(
@@ -978,26 +1023,37 @@ function Topbar({ onLogout }) {
     }
   };
 
+  /* =========================================================
+     MARK ALL NOTIFICATIONS READ
+     ========================================================= */
+
   const markAllNotificationsRead = async (
     event
   ) => {
     event?.stopPropagation();
 
-    if (!localStorage.getItem("access")) {
+    if (!getAccessToken()) {
       return;
     }
 
     try {
-      await client.patch("/notifications/read-all/");
-
-      setNotifications((previous) =>
-        previous.map((item) => ({
-          ...item,
-          is_read: true,
-        }))
+      await client.patch(
+        "/notifications/read-all/"
       );
 
-      setUnreadNotificationCount(0);
+      setNotifications(
+        (previous) =>
+          previous.map(
+            (item) => ({
+              ...item,
+              is_read: true,
+            })
+          )
+      );
+
+      setUnreadNotificationCount(
+        0
+      );
     } catch (error) {
       console.error(
         "Failed to mark all notifications as read:",
@@ -1006,34 +1062,54 @@ function Topbar({ onLogout }) {
     }
   };
 
+  /* =========================================================
+     DELETE NOTIFICATION
+     ========================================================= */
+
   const deleteNotification = async (
     event,
     notificationId
   ) => {
     event?.stopPropagation();
 
-    if (!notificationId || !localStorage.getItem("access")) {
+    if (
+      !notificationId ||
+      !getAccessToken()
+    ) {
       return;
     }
 
-    const notification = notifications.find(
-      (item) => item.id === notificationId
-    );
+    const notification =
+      notifications.find(
+        (item) =>
+          item.id ===
+          notificationId
+      );
 
     try {
       await client.delete(
         `/notifications/${notificationId}/`
       );
 
-      setNotifications((previous) =>
-        previous.filter(
-          (item) => item.id !== notificationId
-        )
+      setNotifications(
+        (previous) =>
+          previous.filter(
+            (item) =>
+              item.id !==
+              notificationId
+          )
       );
 
-      if (notification && !notification.is_read) {
-        setUnreadNotificationCount((previous) =>
-          Math.max(0, previous - 1)
+      if (
+        notification &&
+        !notification.is_read
+      ) {
+        setUnreadNotificationCount(
+          (previous) =>
+            Math.max(
+              0,
+              previous - 1
+            )
         );
       }
     } catch (error) {
@@ -1044,81 +1120,105 @@ function Topbar({ onLogout }) {
     }
   };
 
-  const navigateFromNotification = async (
-    event,
-    notification
-  ) => {
-    event?.stopPropagation();
+  /* =========================================================
+     NAVIGATE FROM NOTIFICATION
+     ========================================================= */
 
-    if (!notification?.is_read) {
-      await markNotificationRead(
-        null,
-        notification.id
-      );
-    }
+  const navigateFromNotification =
+    async (
+      event,
+      notification
+    ) => {
+      event?.stopPropagation();
 
-    setNotificationsOpen(false);
+      if (
+        !notification?.is_read
+      ) {
+        await markNotificationRead(
+          null,
+          notification.id
+        );
+      }
 
-    if (notification?.application_id) {
-      window.location.href =
-        `/tracker?application=${notification.application_id}`;
+      setNotificationsOpen(false);
 
-      return;
-    }
+      if (
+        notification?.application_id
+      ) {
+        window.location.href =
+          `/tracker?application=${notification.application_id}`;
 
-    switch (notification?.type) {
-      case "interview":
-        window.location.href = "/prep";
-        break;
+        return;
+      }
 
-      case "job":
-        window.location.href = "/discovery";
-        break;
+      switch (
+        notification?.type
+      ) {
+        case "interview":
+          window.location.href =
+            "/prep";
+          break;
 
-      case "email":
-        window.location.href = "/gmail";
-        break;
+        case "job":
+          window.location.href =
+            "/discovery";
+          break;
 
-      case "application":
-        window.location.href = "/tracker";
-        break;
+        case "email":
+          window.location.href =
+            "/gmail";
+          break;
 
-      case "ai":
-        window.location.href = "/prep";
-        break;
+        case "application":
+          window.location.href =
+            "/tracker";
+          break;
 
-      default:
-        break;
-    }
-  };
+        case "ai":
+          window.location.href =
+            "/prep";
+          break;
+
+        default:
+          break;
+      }
+    };
+
+  /* =========================================================
+     NOTIFICATION POLLING
+     ========================================================= */
 
   useEffect(() => {
     fetchNotifications();
 
-    const interval = setInterval(
-      fetchNotifications,
-      60000
-    );
+    const interval =
+      setInterval(
+        fetchNotifications,
+        60000
+      );
 
-    return () => clearInterval(interval);
+    return () =>
+      clearInterval(interval);
   }, []);
 
   /* =========================================================
      PROFILE
      ========================================================= */
 
-  const handleProfileClick = (event) => {
+  const handleProfileClick = (
+    event
+  ) => {
     event.stopPropagation();
 
     setProfileOpen(
-      (previous) => !previous
+      (previous) =>
+        !previous
     );
 
     setNotificationsOpen(false);
 
     setSearchFocused(false);
   };
-
 
   /* =========================================================
      NOTIFICATIONS
@@ -1129,10 +1229,15 @@ function Topbar({ onLogout }) {
   ) => {
     event.stopPropagation();
 
-    const willOpen = !notificationsOpen;
+    const willOpen =
+      !notificationsOpen;
 
-    setNotificationsOpen(willOpen);
+    setNotificationsOpen(
+      willOpen
+    );
+
     setProfileOpen(false);
+
     setSearchFocused(false);
 
     if (willOpen) {
@@ -1140,17 +1245,41 @@ function Topbar({ onLogout }) {
     }
   };
 
+  /* =========================================================
+     ADMIN SETTINGS
+     ========================================================= */
+
+  const handleSettingsClick = () => {
+    setProfileOpen(false);
+
+    setNotificationsOpen(false);
+
+    setSearchFocused(false);
+
+    if (isAdmin) {
+      window.location.href =
+        "/admin/settings";
+    } else {
+      window.location.href =
+        "/settings";
+    }
+  };
 
   /* =========================================================
      PROFILE PHOTO
      ========================================================= */
 
   useEffect(() => {
-    const updateProfilePhoto = (event) => {
+    const updateProfilePhoto = (
+      event
+    ) => {
       const photo =
-        typeof event?.detail === "string"
+        typeof event?.detail ===
+        "string"
           ? event.detail
-          : localStorage.getItem("jobtrack_profile_photo") || "";
+          : localStorage.getItem(
+              "jobtrack_profile_photo"
+            ) || "";
 
       setProfilePhoto(photo);
     };
@@ -1168,14 +1297,15 @@ function Topbar({ onLogout }) {
     };
   }, []);
 
-
   /* =========================================================
      THEME
      ========================================================= */
 
   useEffect(() => {
     const savedTheme =
-      localStorage.getItem("theme") || "light";
+      localStorage.getItem(
+        "theme"
+      ) || "light";
 
     setTheme(savedTheme);
 
@@ -1187,7 +1317,9 @@ function Topbar({ onLogout }) {
 
   const handleThemeToggle = () => {
     const newTheme =
-      theme === "dark" ? "light" : "dark";
+      theme === "dark"
+        ? "light"
+        : "dark";
 
     const applyTheme = () => {
       document.documentElement.setAttribute(
@@ -1201,9 +1333,12 @@ function Topbar({ onLogout }) {
       );
 
       document.dispatchEvent(
-        new CustomEvent("jobtrack-theme-change", {
-          detail: newTheme,
-        })
+        new CustomEvent(
+          "jobtrack-theme-change",
+          {
+            detail: newTheme,
+          }
+        )
       );
 
       setTheme(newTheme);
@@ -1213,12 +1348,13 @@ function Topbar({ onLogout }) {
       typeof document.startViewTransition ===
       "function"
     ) {
-      document.startViewTransition(applyTheme);
+      document.startViewTransition(
+        applyTheme
+      );
     } else {
       applyTheme();
     }
   };
-
 
   /* =========================================================
      LOGOUT
@@ -1232,15 +1368,21 @@ function Topbar({ onLogout }) {
       return;
     }
 
-    localStorage.removeItem("access");
+    localStorage.removeItem(
+      "access"
+    );
 
-    localStorage.removeItem("refresh");
+    localStorage.removeItem(
+      "refresh"
+    );
 
-    localStorage.removeItem("user");
+    localStorage.removeItem(
+      "user"
+    );
 
-    window.location.href = "/login";
+    window.location.href =
+      "/login";
   };
-
 
   /* =========================================================
      RENDER
@@ -1257,7 +1399,6 @@ function Topbar({ onLogout }) {
         className="topbar-left"
         ref={searchRef}
       >
-
         <div className="topbar-search-wrapper">
 
           <form
@@ -1266,12 +1407,10 @@ function Topbar({ onLogout }) {
               handleSearchSubmit
             }
           >
-
             <Search
               size={18}
               strokeWidth={1.8}
             />
-
 
             <input
               type="text"
@@ -1280,13 +1419,14 @@ function Topbar({ onLogout }) {
                 handleSearchChange
               }
               onFocus={() =>
-                setSearchFocused(true)
+                setSearchFocused(
+                  true
+                )
               }
               placeholder="Search JobTrack..."
               aria-label="Search JobTrack"
               autoComplete="off"
             />
-
 
             {searchText && (
               <button
@@ -1298,9 +1438,7 @@ function Topbar({ onLogout }) {
                 <X size={15} />
               </button>
             )}
-
           </form>
-
 
           {/* =================================================
               SEARCH DROPDOWN
@@ -1309,13 +1447,12 @@ function Topbar({ onLogout }) {
           {searchFocused && (
             <div className="topbar-search-suggestions">
 
-              {/* =================================================
-                  RECENT SEARCH HISTORY
-                  ================================================= */}
+              {/* RECENT SEARCH HISTORY */}
 
               {!searchQuery && (
                 <>
-                  {searchHistory.length > 0 ? (
+                  {searchHistory.length >
+                  0 ? (
                     <>
                       <div className="topbar-search-history-header">
                         <span>
@@ -1325,23 +1462,28 @@ function Topbar({ onLogout }) {
                         <button
                           type="button"
                           className="topbar-search-history-clear"
-                          onMouseDown={(event) => {
+                          onMouseDown={(
+                            event
+                          ) => {
                             event.preventDefault();
 
-                            clearAllHistory(event);
+                            clearAllHistory(
+                              event
+                            );
                           }}
                         >
                           Clear all
                         </button>
                       </div>
 
-
                       {filteredHistory.map(
                         (item) => (
                           <div
                             key={item.id}
                             className="topbar-search-history-row"
-                            onMouseDown={(event) => {
+                            onMouseDown={(
+                              event
+                            ) => {
                               event.preventDefault();
 
                               navigateToHistory(
@@ -1349,14 +1491,14 @@ function Topbar({ onLogout }) {
                               );
                             }}
                           >
-
                             <div className="topbar-search-history-icon">
                               <History
                                 size={18}
-                                strokeWidth={1.8}
+                                strokeWidth={
+                                  1.8
+                                }
                               />
                             </div>
-
 
                             <div className="topbar-search-history-content">
                               <span>
@@ -1364,28 +1506,32 @@ function Topbar({ onLogout }) {
                               </span>
                             </div>
 
-
                             <button
                               type="button"
                               className="topbar-search-history-delete"
                               aria-label={`Delete ${item.query}`}
-                              onMouseDown={(event) => {
+                              onMouseDown={(
+                                event
+                              ) => {
                                 deleteHistoryItem(
                                   event,
                                   item.id
                                 );
                               }}
                             >
-                              <X size={15} />
+                              <X
+                                size={15}
+                              />
                             </button>
-
                           </div>
                         )
                       )}
                     </>
                   ) : (
                     <div className="topbar-search-history-empty">
-                      <History size={18} />
+                      <History
+                        size={18}
+                      />
 
                       <span>
                         No recent searches
@@ -1395,14 +1541,12 @@ function Topbar({ onLogout }) {
                 </>
               )}
 
-
-              {/* =================================================
-                  SEARCH RESULTS
-                  ================================================= */}
+              {/* SEARCH RESULTS */}
 
               {searchQuery && (
                 <>
-                  {searchSuggestions.length > 0 ? (
+                  {searchSuggestions.length >
+                  0 ? (
                     searchSuggestions.map(
                       (item) => {
                         const Icon =
@@ -1423,17 +1567,16 @@ function Topbar({ onLogout }) {
                               );
                             }}
                           >
-
                             <div className="topbar-search-suggestion-icon">
                               <Icon
                                 size={17}
-                                strokeWidth={1.8}
+                                strokeWidth={
+                                  1.8
+                                }
                               />
                             </div>
 
-
                             <div className="topbar-search-suggestion-content">
-
                               <div className="topbar-search-suggestion-title">
                                 {item.label}
                               </div>
@@ -1441,9 +1584,7 @@ function Topbar({ onLogout }) {
                               <div className="topbar-search-suggestion-description">
                                 {item.description}
                               </div>
-
                             </div>
-
                           </button>
                         );
                       }
@@ -1452,37 +1593,37 @@ function Topbar({ onLogout }) {
                     <button
                       type="button"
                       className="topbar-search-no-results-button"
-                      onMouseDown={(event) => {
+                      onMouseDown={(
+                        event
+                      ) => {
                         event.preventDefault();
 
                         handleUnknownSearch();
                       }}
                     >
-
-                      <Search size={17} />
+                      <Search
+                        size={17}
+                      />
 
                       <div>
                         <strong>
-                          Search for "{searchText}"
+                          Search for "
+                          {searchText}"
                         </strong>
 
                         <span>
-                          Search inside your job applications
+                          Search inside your
+                          job applications
                         </span>
                       </div>
-
                     </button>
                   )}
                 </>
               )}
-
             </div>
           )}
-
         </div>
-
       </div>
-
 
       {/* =====================================================
           RIGHT SIDE
@@ -1507,8 +1648,12 @@ function Topbar({ onLogout }) {
               ? "Switch to light mode"
               : "Switch to dark mode"
           }
-          aria-pressed={theme === "dark"}
-          onClick={handleThemeToggle}
+          aria-pressed={
+            theme === "dark"
+          }
+          onClick={
+            handleThemeToggle
+          }
         >
           {theme === "dark" ? (
             <Sun
@@ -1523,7 +1668,6 @@ function Topbar({ onLogout }) {
           )}
         </button>
 
-
         {/* ===================================================
             NOTIFICATIONS
             =================================================== */}
@@ -1532,7 +1676,6 @@ function Topbar({ onLogout }) {
           className="topbar-notification-wrapper"
           ref={notificationRef}
         >
-
           <button
             type="button"
             className="topbar-icon-button"
@@ -1544,22 +1687,21 @@ function Topbar({ onLogout }) {
               handleNotificationClick
             }
           >
-
             <Bell
               size={19}
               strokeWidth={1.7}
             />
 
-            {unreadNotificationCount > 0 && (
+            {unreadNotificationCount >
+              0 && (
               <span className="topbar-notification-dot">
-                {unreadNotificationCount > 99
+                {unreadNotificationCount >
+                99
                   ? "99+"
                   : unreadNotificationCount}
               </span>
             )}
-
           </button>
-
 
           {notificationsOpen && (
             <div className="topbar-notification-dropdown">
@@ -1569,9 +1711,12 @@ function Topbar({ onLogout }) {
                   Notifications
                 </span>
 
-                {unreadNotificationCount > 0 && (
+                {unreadNotificationCount >
+                  0 && (
                   <span className="topbar-notification-count">
-                    {unreadNotificationCount}
+                    {
+                      unreadNotificationCount
+                    }
                   </span>
                 )}
               </div>
@@ -1580,101 +1725,125 @@ function Topbar({ onLogout }) {
                 <div className="topbar-notification-empty">
                   Loading notifications...
                 </div>
-              ) : notifications.length === 0 ? (
+              ) : notifications.length ===
+                0 ? (
                 <div className="topbar-notification-empty">
                   No notifications
                 </div>
               ) : (
                 <>
                   <div className="topbar-notification-list">
-                    {notifications.slice(0, 8).map(
-                      (notification) => (
-                        <div
-                          key={notification.id}
-                          className={
-                            notification.is_read
-                              ? "topbar-notification-item"
-                              : "topbar-notification-item topbar-notification-unread"
-                          }
-                          role="button"
-                          tabIndex={0}
-                          onClick={(event) =>
-                            navigateFromNotification(
-                              event,
-                              notification
-                            )
-                          }
-                          onKeyDown={(event) => {
-                            if (
-                              event.key === "Enter" ||
-                              event.key === " "
-                            ) {
+                    {notifications
+                      .slice(0, 8)
+                      .map(
+                        (
+                          notification
+                        ) => (
+                          <div
+                            key={
+                              notification.id
+                            }
+                            className={
+                              notification.is_read
+                                ? "topbar-notification-item"
+                                : "topbar-notification-item topbar-notification-unread"
+                            }
+                            role="button"
+                            tabIndex={0}
+                            onClick={(
+                              event
+                            ) =>
                               navigateFromNotification(
                                 event,
                                 notification
-                              );
+                              )
                             }
-                          }}
-                        >
+                            onKeyDown={(
+                              event
+                            ) => {
+                              if (
+                                event.key ===
+                                  "Enter" ||
+                                event.key ===
+                                  " "
+                              ) {
+                                navigateFromNotification(
+                                  event,
+                                  notification
+                                );
+                              }
+                            }}
+                          >
+                            <div className="topbar-notification-item-content">
+                              <strong>
+                                {
+                                  notification.title
+                                }
+                              </strong>
 
-                          <div className="topbar-notification-item-content">
-                            <strong>
-                              {notification.title}
-                            </strong>
+                              <span>
+                                {
+                                  notification.message
+                                }
+                              </span>
 
-                            <span>
-                              {notification.message}
-                            </span>
+                              {notification.created_at && (
+                                <small>
+                                  {new Date(
+                                    notification.created_at
+                                  ).toLocaleString()}
+                                </small>
+                              )}
+                            </div>
 
-                            {notification.created_at && (
-                              <small>
-                                {new Date(
-                                  notification.created_at
-                                ).toLocaleString()}
-                              </small>
-                            )}
-                          </div>
+                            <div className="topbar-notification-actions">
 
-                          <div className="topbar-notification-actions">
-                            {!notification.is_read && (
+                              {!notification.is_read && (
+                                <button
+                                  type="button"
+                                  className="topbar-notification-read"
+                                  onClick={(
+                                    event
+                                  ) =>
+                                    markNotificationRead(
+                                      event,
+                                      notification.id
+                                    )
+                                  }
+                                  aria-label="Mark as read"
+                                >
+                                  ✓
+                                </button>
+                              )}
+
                               <button
                                 type="button"
-                                className="topbar-notification-read"
-                                onClick={(event) =>
-                                  markNotificationRead(
+                                className="topbar-notification-delete"
+                                onClick={(
+                                  event
+                                ) =>
+                                  deleteNotification(
                                     event,
                                     notification.id
                                   )
                                 }
-                                aria-label="Mark as read"
+                                aria-label="Delete notification"
                               >
-                                ✓
+                                <X
+                                  size={13}
+                                />
                               </button>
-                            )}
 
-                            <button
-                              type="button"
-                              className="topbar-notification-delete"
-                              onClick={(event) =>
-                                deleteNotification(
-                                  event,
-                                  notification.id
-                                )
-                              }
-                              aria-label="Delete notification"
-                            >
-                              <X size={13} />
-                            </button>
+                            </div>
                           </div>
-
-                        </div>
-                      )
-                    )}
+                        )
+                      )}
                   </div>
 
                   <div className="topbar-notification-footer">
 
-                    {unreadNotificationCount > 0 && (
+                    {unreadNotificationCount >
+                      0 && (
                       <button
                         type="button"
                         className="topbar-notification-mark-all"
@@ -1690,9 +1859,14 @@ function Topbar({ onLogout }) {
                       type="button"
                       className="topbar-notification-view-all"
                       onClick={() => {
-                        setNotificationsOpen(false);
+                        setNotificationsOpen(
+                          false
+                        );
+
                         window.location.href =
-                          "/settings?tab=notifications";
+                          isAdmin
+                            ? "/admin/settings"
+                            : "/settings?tab=notifications";
                       }}
                     >
                       View all notifications
@@ -1701,13 +1875,30 @@ function Topbar({ onLogout }) {
                   </div>
                 </>
               )}
-
             </div>
           )}
-          
-
         </div>
 
+        {/* ===================================================
+            ADMIN SETTINGS
+            =================================================== */}
+
+        {isAdmin && (
+          <button
+            type="button"
+            className="topbar-icon-button topbar-settings-button"
+            aria-label="Admin Settings"
+            title="Admin Settings"
+            onClick={
+              handleSettingsClick
+            }
+          >
+            <Settings
+              size={19}
+              strokeWidth={1.7}
+            />
+          </button>
+        )}
 
         {/* ===================================================
             PROFILE
@@ -1717,7 +1908,6 @@ function Topbar({ onLogout }) {
           className="topbar-profile-wrapper"
           ref={profileRef}
         >
-
           <button
             type="button"
             className="topbar-profile-button"
@@ -1728,23 +1918,23 @@ function Topbar({ onLogout }) {
               profileOpen
             }
           >
-
             <div className="topbar-avatar">
               {profilePhoto ? (
                 <img
                   src={profilePhoto}
                   alt={`${userName} profile`}
                   className="topbar-avatar-image"
-                  style={{ borderRadius: "50%" }}
+                  style={{
+                    borderRadius:
+                      "50%",
+                  }}
                 />
               ) : (
                 initials
               )}
             </div>
 
-
             <div className="topbar-profile-info">
-
               <div className="topbar-profile-name">
                 {userName}
               </div>
@@ -1752,9 +1942,7 @@ function Topbar({ onLogout }) {
               <div className="topbar-profile-role">
                 {profileRole}
               </div>
-
             </div>
-
 
             <ChevronDown
               className={
@@ -1765,9 +1953,7 @@ function Topbar({ onLogout }) {
               size={15}
               strokeWidth={1.7}
             />
-
           </button>
-
 
           {/* =================================================
               PROFILE DROPDOWN
@@ -1784,16 +1970,17 @@ function Topbar({ onLogout }) {
                       src={profilePhoto}
                       alt={`${userName} profile`}
                       className="topbar-dropdown-avatar-image"
-                      style={{ borderRadius: "50%" }}
+                      style={{
+                        borderRadius:
+                          "50%",
+                      }}
                     />
                   ) : (
                     initials
                   )}
                 </div>
 
-
                 <div className="topbar-dropdown-user-info">
-
                   <strong>
                     {userName}
                   </strong>
@@ -1802,57 +1989,61 @@ function Topbar({ onLogout }) {
                     {user.email ||
                       profileRole}
                   </span>
-
                 </div>
 
               </div>
 
-
               <div className="topbar-dropdown-divider" />
 
+              {/* MY PROFILE */}
 
               <button
                 type="button"
                 className="topbar-dropdown-item"
                 onClick={() => {
-                  setProfileOpen(false);
+                  setProfileOpen(
+                    false
+                  );
 
                   window.location.href =
                     "/profile";
                 }}
               >
-
                 <User size={17} />
 
                 <span>
                   My Profile
                 </span>
-
               </button>
 
+              {/* SETTINGS */}
 
               <button
                 type="button"
                 className="topbar-dropdown-item"
                 onClick={() => {
-                  setProfileOpen(false);
+                  setProfileOpen(
+                    false
+                  );
 
                   window.location.href =
-                    "/settings";
+                    isAdmin
+                      ? "/admin/settings"
+                      : "/settings";
                 }}
               >
-
-                <Settings size={17} />
+                <Settings
+                  size={17}
+                />
 
                 <span>
                   Settings
                 </span>
-
               </button>
-
 
               <div className="topbar-dropdown-divider" />
 
+              {/* LOGOUT */}
 
               <button
                 type="button"
@@ -1861,22 +2052,19 @@ function Topbar({ onLogout }) {
                   handleLogout
                 }
               >
-
-                <LogOut size={17} />
+                <LogOut
+                  size={17}
+                />
 
                 <span>
                   Logout
                 </span>
-
               </button>
 
             </div>
           )}
-
         </div>
-
       </div>
-
     </header>
   );
 }

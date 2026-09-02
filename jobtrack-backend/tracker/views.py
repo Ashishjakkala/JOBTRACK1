@@ -5762,6 +5762,202 @@ def admin_users(request):
         "users": data,
     })
 
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_user_detail(request, user_id):
+    """
+    Return complete information about one JobTrack user
+    for administrators.
+    """
+
+    try:
+        user = User.objects.get(id=user_id)
+
+    except User.DoesNotExist:
+        return Response(
+            {
+                "detail": "User not found."
+            },
+            status=404
+        )
+
+    # ========================================================
+    # APPLICATIONS
+    # ========================================================
+
+    applications = Application.objects.filter(
+        user=user
+    ).order_by("-created_at")
+
+    application_data = []
+
+    for application in applications:
+        application_data.append({
+            "id": application.id,
+            "company": application.company,
+            "role_title": application.role_title,
+            "status": application.status,
+            "source": application.source,
+            "resume_url": application.resume_url,
+            "selected_resume": (
+                application.selected_resume.id
+                if application.selected_resume
+                else None
+            ),
+            "created_at": application.created_at,
+        })
+
+    # Application statistics
+
+    application_stats = {
+        "total": applications.count(),
+
+        "interested": applications.filter(
+            status="interested"
+        ).count(),
+
+        "applied": applications.filter(
+            status="applied"
+        ).count(),
+
+        "interview_scheduled": applications.filter(
+            status="interview_scheduled"
+        ).count(),
+
+        "offers": applications.filter(
+            status="offer"
+        ).count(),
+
+        "rejected": applications.filter(
+            status="rejected"
+        ).count(),
+    }
+
+    # ========================================================
+    # GMAIL
+    # ========================================================
+
+    gmail_connected = GoogleCredential.objects.filter(
+        user=user
+    ).exists()
+
+    # ========================================================
+    # SUBSCRIPTION
+    # ========================================================
+
+    subscription = None
+
+    try:
+        user_subscription = user.subscription
+
+        subscription = {
+            "id": user_subscription.id,
+            "plan": user_subscription.plan,
+            "status": user_subscription.status,
+            "current_period_start": (
+                user_subscription.current_period_start
+            ),
+            "current_period_end": (
+                user_subscription.current_period_end
+            ),
+            "razorpay_customer_id": (
+                user_subscription.razorpay_customer_id
+            ),
+            "razorpay_subscription_id": (
+                user_subscription.razorpay_subscription_id
+            ),
+            "created_at": user_subscription.created_at,
+            "updated_at": user_subscription.updated_at,
+        }
+
+    except Subscription.DoesNotExist:
+        subscription = None
+
+    # ========================================================
+    # PAYMENTS
+    # ========================================================
+
+    payments = Payment.objects.filter(
+        user=user
+    ).order_by("-created_at")
+
+    payment_data = []
+
+    for payment in payments:
+        payment_data.append({
+            "id": payment.id,
+            "razorpay_order_id": payment.razorpay_order_id,
+            "razorpay_payment_id": payment.razorpay_payment_id,
+            "amount": payment.amount,
+            "currency": payment.currency,
+            "status": payment.status,
+            "subscription_id": (
+                payment.subscription.id
+                if payment.subscription
+                else None
+            ),
+            "created_at": payment.created_at,
+            "updated_at": payment.updated_at,
+        })
+
+    # ========================================================
+    # FINAL RESPONSE
+    # ========================================================
+
+    return Response({
+
+        # ----------------------------------------------------
+        # USER PROFILE
+        # ----------------------------------------------------
+
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+
+            "is_active": user.is_active,
+            "is_staff": user.is_staff,
+            "is_superuser": user.is_superuser,
+
+            "date_joined": user.date_joined,
+            "last_login": user.last_login,
+        },
+
+        # ----------------------------------------------------
+        # GMAIL
+        # ----------------------------------------------------
+
+        "gmail": {
+            "connected": gmail_connected,
+        },
+
+        # ----------------------------------------------------
+        # SUBSCRIPTION
+        # ----------------------------------------------------
+
+        "subscription": subscription,
+
+        # ----------------------------------------------------
+        # APPLICATIONS
+        # ----------------------------------------------------
+
+        "applications": {
+            "stats": application_stats,
+            "items": application_data,
+        },
+
+        # ----------------------------------------------------
+        # PAYMENTS
+        # ----------------------------------------------------
+
+        "payments": {
+            "count": payments.count(),
+            "items": payment_data,
+        },
+    })
+
 # ============================================================
 # ADMIN - USER STATUS MANAGEMENT
 # ============================================================
