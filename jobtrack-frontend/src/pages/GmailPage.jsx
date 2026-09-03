@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Mail,
@@ -128,6 +128,11 @@ function GmailPage({
   const [filterOpen, setFilterOpen] =
     useState(false);
 
+  // Used to prevent overlapping history requests and to poll for
+  // completion of the background Gmail/Celery sync.
+  const historyLoadingRef = useRef(false);
+  const syncPollRef = useRef(null);
+
 
   // ==========================================================
   // APPLICATION ID
@@ -172,49 +177,48 @@ function GmailPage({
   // ==========================================================
 
   const loadHistory = async () => {
+    if (historyLoadingRef.current) {
+      return null;
+    }
+
+    historyLoadingRef.current = true;
+
     try {
-      const res = await client.get(
-        "/gmail/history/"
+      const res = await client.get("/gmail/history/");
+      const data = res.data || {};
+      const historyEmails = Array.isArray(data.emails)
+        ? data.emails
+        : [];
+
+      const isConnected = !!data.connected;
+      const processed = Number(
+        data.total_processed ?? data.totalProcessed ?? 0
       );
 
-      const isConnected =
-        !!res.data.connected;
+      setConnected(isConnected);
+      setEmail(data.email || "");
+      setEmails(historyEmails);
+      setTotalProcessed(processed);
+      setLastSynced(isConnected ? new Date() : null);
 
-      setConnected(
-        isConnected
-      );
-
-      setEmail(
-        res.data.email || ""
-      );
-
-      setEmails(
-        res.data.emails || []
-      );
-
-      setTotalProcessed(
-        res.data.total_processed || 0
-      );
-
-      if (isConnected) {
-        setLastSynced(
-          new Date()
-        );
-      } else {
-        setLastSynced(null);
-      }
-
+      return {
+        ...data,
+        connected: isConnected,
+        emails: historyEmails,
+        total_processed: processed,
+      };
     } catch (err) {
-      console.error(
-        "Failed to load Gmail history:",
-        err
-      );
+      console.error("Failed to load Gmail history:", err);
 
       setConnected(false);
       setEmail("");
       setEmails([]);
       setTotalProcessed(0);
       setLastSynced(null);
+
+      return null;
+    } finally {
+      historyLoadingRef.current = false;
     }
   };
 
@@ -225,6 +229,13 @@ function GmailPage({
 
   useEffect(() => {
     loadHistory();
+
+    return () => {
+      if (syncPollRef.current) {
+        window.clearTimeout(syncPollRef.current);
+        syncPollRef.current = null;
+      }
+    };
   }, []);
 
 
@@ -262,29 +273,98 @@ function GmailPage({
   // ==========================================================
 
   const handleSync = async () => {
-    if (
-      syncing ||
-      !connected
-    ) {
+    if (syncing || !connected) {
       return;
     }
 
     setSyncing(true);
 
+    // Snapshot the current result. The sync endpoint starts Celery in
+    // the background, so a fixed timeout is not reliable.
+    const beforeIds = emails
+      .map(
+        (item) =>
+          item.id ||
+          item.gmail_message_id ||
+          item.message_id
+      )
+      .filter(Boolean);
+
+    const beforeTotal = totalProcessed;
+
     try {
       await onSyncGmail();
 
-      setTimeout(() => {
-        loadHistory();
-        setSyncing(false);
-      }, 2500);
+      let attempts = 0;
+      const maxAttempts = 20;
+      const pollMs = 1500;
 
-    } catch (error) {
-      console.error(
-        "Gmail sync error:",
-        error
+      const pollHistory = async () => {
+        attempts += 1;
+
+        const data = await loadHistory();
+
+        if (!data) {
+          if (attempts < maxAttempts) {
+            syncPollRef.current = window.setTimeout(
+              pollHistory,
+              pollMs
+            );
+          } else {
+            setSyncing(false);
+          }
+          return;
+        }
+
+        const currentEmails = Array.isArray(data.emails)
+          ? data.emails
+          : [];
+
+        const currentIds = currentEmails
+          .map(
+            (item) =>
+              item.id ||
+              item.gmail_message_id ||
+              item.message_id
+          )
+          .filter(Boolean);
+
+        const listChanged =
+          currentIds.length !== beforeIds.length ||
+          currentIds.some(
+            (id, index) => id !== beforeIds[index]
+          );
+
+        const currentTotal = Number(
+          data.total_processed ??
+            data.totalProcessed ??
+            0
+        );
+
+        const totalChanged = currentTotal !== beforeTotal;
+
+        if (
+          listChanged ||
+          totalChanged ||
+          attempts >= maxAttempts
+        ) {
+          setLastSynced(new Date());
+          setSyncing(false);
+          return;
+        }
+
+        syncPollRef.current = window.setTimeout(
+          pollHistory,
+          pollMs
+        );
+      };
+
+      syncPollRef.current = window.setTimeout(
+        pollHistory,
+        1000
       );
-
+    } catch (error) {
+      console.error("Gmail sync error:", error);
       setSyncing(false);
     }
   };
@@ -366,35 +446,61 @@ function GmailPage({
   // DATE FILTER HELPERS
   // ==========================================================
 
+  const getEmailDate = (emailItem) => {
+    const rawDate =
+      emailItem.received_at ||
+      emailItem.receivedAt ||
+      emailItem.timestamp ||
+      emailItem.date ||
+      emailItem.created_at ||
+      emailItem.createdAt;
+
+    if (!rawDate) {
+      return null;
+    }
+
+    const parsed = new Date(rawDate);
+
+    return Number.isNaN(parsed.getTime())
+      ? null
+      : parsed;
+  };
+
+  const startOfLocalDay = (date) => {
+    const result = new Date(date);
+    result.setHours(0, 0, 0, 0);
+    return result;
+  };
+
   const getDateFilterStart = (filter) => {
     const now = new Date();
 
     if (filter === "3days") {
-      const start = new Date(now);
-      start.setDate(start.getDate() - 3);
+      const start = startOfLocalDay(now);
+      start.setDate(start.getDate() - 2);
       return start;
     }
 
     if (filter === "1week") {
-      const start = new Date(now);
-      start.setDate(start.getDate() - 7);
+      const start = startOfLocalDay(now);
+      start.setDate(start.getDate() - 6);
       return start;
     }
 
     if (filter === "1month") {
-      const start = new Date(now);
+      const start = startOfLocalDay(now);
       start.setMonth(start.getMonth() - 1);
       return start;
     }
 
     if (filter === "3months") {
-      const start = new Date(now);
+      const start = startOfLocalDay(now);
       start.setMonth(start.getMonth() - 3);
       return start;
     }
 
     if (filter === "6months") {
-      const start = new Date(now);
+      const start = startOfLocalDay(now);
       start.setMonth(start.getMonth() - 6);
       return start;
     }
@@ -418,20 +524,40 @@ function GmailPage({
     setCustomEndDate("");
   };
 
+  const parseDateInput = (value, endOfDay = false) => {
+    if (!value) {
+      return null;
+    }
+
+    const [year, month, day] = value.split("-").map(Number);
+
+    if (!year || !month || !day) {
+      return null;
+    }
+
+    const date = new Date(
+      year,
+      month - 1,
+      day,
+      endOfDay ? 23 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 999 : 0
+    );
+
+    return Number.isNaN(date.getTime())
+      ? null
+      : date;
+  };
+
   const isEmailInDateFilter = (emailItem) => {
     if (dateFilter === "all") {
       return true;
     }
 
-    if (!emailItem.received_at) {
-      return false;
-    }
+    const receivedDate = getEmailDate(emailItem);
 
-    const receivedDate = new Date(
-      emailItem.received_at
-    );
-
-    if (Number.isNaN(receivedDate.getTime())) {
+    if (!receivedDate) {
       return false;
     }
 
@@ -440,19 +566,14 @@ function GmailPage({
         return true;
       }
 
-      const start = customStartDate
-        ? new Date(`${customStartDate}T00:00:00`)
-        : null;
+      const start = parseDateInput(customStartDate, false);
+      const end = parseDateInput(customEndDate, true);
 
-      const end = customEndDate
-        ? new Date(`${customEndDate}T23:59:59.999`)
-        : null;
-
-      if (start && Number.isNaN(start.getTime())) {
+      if (customStartDate && !start) {
         return false;
       }
 
-      if (end && Number.isNaN(end.getTime())) {
+      if (customEndDate && !end) {
         return false;
       }
 
@@ -469,66 +590,64 @@ function GmailPage({
 
     const start = getDateFilterStart(dateFilter);
 
-    return start
-      ? receivedDate >= start
-      : true;
+    return start ? receivedDate >= start : true;
   };
-
-
 
 
   // ==========================================================
   // FILTER EMAILS
   // ==========================================================
 
-  const filteredEmails =
-    emails.filter(
-      (emailItem) => {
-        const subject =
-          emailItem.subject || "";
+  const filteredEmails = [...emails]
+    .filter((emailItem) => {
+      const subject = String(emailItem.subject || "");
+      const classification = String(
+        emailItem.classification || ""
+      );
+      const status = String(emailItem.status || "");
+      const company = String(emailItem.company || "");
+      const sender = String(
+        emailItem.sender ||
+          emailItem.from ||
+          emailItem.from_email ||
+          ""
+      );
+      const preview = String(
+        emailItem.preview ||
+          emailItem.snippet ||
+          ""
+      );
 
-        const classification =
-          emailItem.classification || "";
+      const search = searchTerm.trim().toLowerCase();
 
-        const status =
-          emailItem.status || "";
-
-        const company =
-          emailItem.company || "";
-
-        const sender =
-          emailItem.sender || "";
-
-        const search =
-          searchTerm.toLowerCase();
-
-        const matchesSearch =
-          subject
-            .toLowerCase()
-            .includes(search) ||
-
-          classification
-            .toLowerCase()
-            .includes(search) ||
-
-          status
-            .toLowerCase()
-            .includes(search) ||
-
-          company
-            .toLowerCase()
-            .includes(search) ||
-
-          sender
-            .toLowerCase()
-            .includes(search);
-
-        return (
-          matchesSearch &&
-          isEmailInDateFilter(emailItem)
+      const matchesSearch =
+        !search ||
+        [
+          subject,
+          classification,
+          status,
+          company,
+          sender,
+          preview,
+        ].some((value) =>
+          value.toLowerCase().includes(search)
         );
-      }
-    );
+
+      return (
+        matchesSearch &&
+        isEmailInDateFilter(emailItem)
+      );
+    })
+    .sort((a, b) => {
+      const dateA = getEmailDate(a);
+      const dateB = getEmailDate(b);
+
+      if (!dateA && !dateB) return 0;
+      if (!dateA) return 1;
+      if (!dateB) return -1;
+
+      return dateB.getTime() - dateA.getTime();
+    });
 
 
   // ==========================================================
@@ -538,14 +657,14 @@ function GmailPage({
   const applicationCount =
     emails.filter(
       (item) =>
-        item.classification ===
+        String(item.classification || "").toLowerCase() ===
         "applied"
     ).length;
 
   const interviewCount =
     emails.filter(
       (item) =>
-        item.classification ===
+        String(item.classification || "").toLowerCase() ===
         "interview"
     ).length;
 
@@ -1468,7 +1587,14 @@ function GmailPage({
 
                       <button
                         type="button"
-                        disabled={!customStartDate && !customEndDate}
+                        disabled={
+                          (!customStartDate && !customEndDate) ||
+                          (
+                            customStartDate &&
+                            customEndDate &&
+                            customStartDate > customEndDate
+                          )
+                        }
                         onClick={() => setFilterOpen(false)}
                         className="mt-3 flex h-9 w-full items-center justify-center rounded-lg bg-slate-950 text-[10px] font-bold uppercase tracking-[0.12em] text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -1722,9 +1848,9 @@ function GmailPage({
 
                         <span>
 
-                          {emailItem.received_at
+                          {getEmailDate(emailItem)
                             ? timeAgo(
-                                emailItem.received_at
+                                getEmailDate(emailItem)
                               )
                             : "Recently"}
 

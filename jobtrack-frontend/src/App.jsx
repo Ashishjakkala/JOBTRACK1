@@ -35,6 +35,7 @@ import ApplicationNotes from "./pages/ApplicationNotes";
 import SavedJobs from "./pages/SavedJobs";
 import ResponseTracking from "./pages/ResponseTracking";
 import Subscription from "./pages/Subscription";
+import MaintenancePage from "./pages/MaintenancePage";
 
 import ResumeATS from "./pages/ResumeATS";
 import ResumeBuilder from "./pages/ResumeBuilder";
@@ -155,6 +156,13 @@ function AuthenticatedApp({
   const [notesApp, setNotesApp] =
     useState(null);
 
+  const [maintenanceMode, setMaintenanceMode] =
+    useState(false);
+
+  const isAdmin =
+    user?.is_staff === true ||
+    user?.is_superuser === true;
+
 
   /* ---------------------------------------------------------
      LOAD APPLICATIONS
@@ -166,19 +174,29 @@ function AuthenticatedApp({
       .then((res) => {
         setApplications(res.data);
         setError("");
+        setMaintenanceMode(false);
       })
       .catch((err) => {
         console.log(err);
-        setError(
-          "Could not load applications."
-        );
+
+        // Django returns 403 to normal users when Maintenance Mode
+        // is enabled. Admin users are allowed to continue.
+        if (err?.response?.status === 403 && !isAdmin) {
+          setMaintenanceMode(true);
+          setError("");
+          return;
+        }
+
+        setError("Could not load applications.");
       });
   };
 
 
   useEffect(() => {
-    loadApplications();
-  }, []);
+    if (!isAdmin) {
+      loadApplications();
+    }
+  }, [isAdmin]);
 
 
   /* ---------------------------------------------------------
@@ -260,6 +278,15 @@ function AuthenticatedApp({
         console.log(err);
       });
   };
+
+
+  /* =========================================================
+     MAINTENANCE MODE
+     ========================================================= */
+
+  if (maintenanceMode && !isAdmin) {
+    return <MaintenancePage onLogout={onLogout} />;
+  }
 
 
   /* =========================================================
@@ -556,20 +583,40 @@ function AuthenticatedApp({
           />
 
           <Route
-              path="/admin/applications"
-              element={<AdminApplications />}
+            path="/admin/applications"
+            element={
+              <AdminRoute
+                user={user}
+                page="applications"
+              />
+            }
           />
           <Route
-              path="/admin/subscriptions"
-              element={<AdminSubscriptions />}
+            path="/admin/subscriptions"
+            element={
+              <AdminRoute
+                user={user}
+                page="subscriptions"
+              />
+            }
           />
           <Route
             path="/admin/payments"
-            element={<AdminPayments />}
+            element={
+              <AdminRoute
+                user={user}
+                page="payments"
+              />
+            }
           />
           <Route
             path="/admin/analytics"
-            element={<AdminAnalytics />}
+            element={
+              <AdminRoute
+                user={user}
+                page="analytics"
+              />
+            }
           />
           <Route
             path="/admin/settings"

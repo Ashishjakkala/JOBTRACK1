@@ -4855,17 +4855,7 @@ class GmailApplicationEmailView(APIView):
             if not text:
                 return ""
 
-            # -----------------------------------------------
-            # Decode HTML entities.
-            #
-            # Some Gmail messages can contain things like:
-            #
-            # &nbsp;
-            # &amp;nbsp;
-            # &amp;amp;
-            #
-            # Decode repeatedly so these become normal text.
-            # -----------------------------------------------
+           
 
             previous = None
 
@@ -5010,8 +5000,7 @@ class GmailApplicationEmailView(APIView):
             if not text:
                 return ""
 
-            # Decode entities in case the plain-text body
-            # itself contains escaped HTML entities.
+            
             previous = None
 
             while text != previous:
@@ -5068,23 +5057,6 @@ class GmailApplicationEmailView(APIView):
         # ----------------------------------------------------
         # 12. EXTRACT EMAIL BODY
         # ----------------------------------------------------
-        #
-        # IMPORTANT:
-        #
-        # Gmail commonly sends:
-        #
-        # multipart/alternative
-        #     ├── text/plain
-        #     └── text/html
-        #
-        # We MUST NOT return both versions.
-        #
-        # Priority:
-        #
-        # 1. text/plain
-        # 2. text/html
-        #
-        # This prevents duplicate email content.
         # ----------------------------------------------------
 
         def extract_email_body(part):
@@ -5310,10 +5282,6 @@ class GmailApplicationEmailView(APIView):
 
             # ------------------------------------------------
             # IMPORTANT:
-            #
-            # Return ONLY ONE representation.
-            #
-            # Do NOT combine plain + HTML.
             # ------------------------------------------------
 
             if plain_parts:
