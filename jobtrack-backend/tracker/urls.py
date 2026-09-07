@@ -24,6 +24,7 @@ from .views import (
     admin_subscription_stats,
     admin_user_detail,
     admin_settings,
+    admin_ai_analytics,
 
 
 
@@ -97,6 +98,9 @@ from .views import (
     payment_history,
     ai_ats_analysis,
     ai_tailor_resume,
+    ai_job_match,
+    career_copilot,
+    ai_career_insights,
     import_resume,
 )
 
@@ -456,6 +460,28 @@ urlpatterns = [
     # SUBSCRIPTION / PAYMENTS
     # ========================================================
 
+    # ========================================================
+    # AI CAREER INTELLIGENCE
+    # ========================================================
+
+    path(
+        "jobs/ai-match/",
+        ai_job_match,
+        name="ai-job-match",
+    ),
+
+    path(
+        "career/copilot/",
+        career_copilot,
+        name="career-copilot",
+    ),
+
+    path(
+        "jobs/ai-insights/",
+        ai_career_insights,
+        name="ai-career-insights",
+    ),
+
     path(
         "subscription/status/",
         subscription_status,
@@ -565,6 +591,12 @@ urlpatterns = [
         "admin/settings/",
         admin_settings,
         name="admin-settings"
+    ),
+
+    path(
+        "admin/ai-analytics/",
+        admin_ai_analytics,
+        name="admin-ai-analytics"
     ),
 
 ]

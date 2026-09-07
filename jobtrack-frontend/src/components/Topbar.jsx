@@ -7,6 +7,9 @@ import {
   ChevronDown,
   User,
   Settings,
+  Users,
+  CreditCard,
+  ShieldCheck,
   LogOut,
   X,
   History,
@@ -309,6 +312,131 @@ const SEARCH_ITEMS = [
 ];
 
 /* =========================================================
+   ADMIN SEARCH ITEMS
+
+   Admin and user search are intentionally separate.
+   An admin should only search/navigate to admin pages, while
+   a normal user should only search/navigate to user pages.
+   ========================================================= */
+
+const ADMIN_SEARCH_ITEMS = [
+  {
+    id: "admin-dashboard",
+    label: "Admin Dashboard",
+    description: "View the JobTrack administration overview",
+    path: "/admin",
+    icon: ShieldCheck,
+    keywords: [
+      "admin",
+      "admin dashboard",
+      "dashboard",
+      "overview",
+      "administration",
+      "management",
+    ],
+  },
+  {
+    id: "admin-users",
+    label: "Users",
+    description: "Manage JobTrack user accounts",
+    path: "/admin/users",
+    icon: Users,
+    keywords: [
+      "users",
+      "user",
+      "accounts",
+      "account management",
+      "manage users",
+      "user management",
+      "customers",
+    ],
+  },
+  {
+    id: "admin-applications",
+    label: "Applications",
+    description: "Review applications across JobTrack",
+    path: "/admin/applications",
+    icon: BriefcaseBusiness,
+    keywords: [
+      "applications",
+      "application",
+      "job applications",
+      "review applications",
+      "all applications",
+      "admin applications",
+    ],
+  },
+  {
+    id: "admin-subscriptions",
+    label: "Subscriptions",
+    description: "Manage platform subscription plans and status",
+    path: "/admin/subscriptions",
+    icon: CreditCard,
+    keywords: [
+      "subscriptions",
+      "subscription",
+      "plans",
+      "subscription plans",
+      "premium",
+      "free plan",
+      "user subscriptions",
+    ],
+  },
+  {
+    id: "admin-payments",
+    label: "Payments",
+    description: "Review platform payments and revenue",
+    path: "/admin/payments",
+    icon: CreditCard,
+    keywords: [
+      "payments",
+      "payment",
+      "revenue",
+      "transactions",
+      "orders",
+      "razorpay",
+      "payment history",
+    ],
+  },
+  {
+    id: "admin-analytics",
+    label: "Admin Analytics",
+    description: "View platform analytics and metrics",
+    path: "/admin/analytics",
+    icon: BarChart3,
+    keywords: [
+      "admin analytics",
+      "platform analytics",
+      "analytics",
+      "metrics",
+      "statistics",
+      "stats",
+      "reports",
+    ],
+  },
+  {
+    id: "admin-settings",
+    label: "Admin Settings",
+    description: "Manage JobTrack platform settings",
+    path: "/admin/settings",
+    icon: Settings,
+    keywords: [
+      "admin settings",
+      "settings",
+      "platform settings",
+      "configuration",
+      "maintenance mode",
+      "registration settings",
+      "gmail settings",
+      "notification settings",
+      "security settings",
+    ],
+  },
+];
+
+
+
+/* =========================================================
    CONSTANTS
    ========================================================= */
 
@@ -362,8 +490,7 @@ function Topbar({ onLogout }) {
   const [searchFocused, setSearchFocused] =
     useState(false);
 
-  const [searchHistory, setSearchHistory] =
-    useState(getSearchHistory);
+  const [searchHistory, setSearchHistory] = useState([]);
 
   const [notifications, setNotifications] = useState([]);
 
@@ -423,7 +550,13 @@ function Topbar({ onLogout }) {
 
   const isAdmin =
     user?.is_superuser === true ||
-    user?.is_staff === true;
+    user?.is_staff === true ||
+    window.location.pathname.startsWith("/admin");
+
+  const searchHistoryKey =
+    `${SEARCH_HISTORY_KEY}:${isAdmin ? "admin" : "user"}:${
+      user?.id || user?.username || user?.email || "anonymous"
+    }`;
 
   const profileRole = isAdmin
     ? "Administrator"
@@ -447,10 +580,14 @@ function Topbar({ onLogout }) {
      SEARCH SUGGESTIONS
      ========================================================= */
 
+  const availableSearchItems = isAdmin
+    ? ADMIN_SEARCH_ITEMS
+    : SEARCH_ITEMS;
+
   const searchSuggestions =
     searchQuery.length === 0
       ? []
-      : SEARCH_ITEMS
+      : availableSearchItems
           .map((item) => {
             const label = normalize(item.label);
 
@@ -640,7 +777,7 @@ function Topbar({ onLogout }) {
       );
 
       localStorage.setItem(
-        SEARCH_HISTORY_KEY,
+        searchHistoryKey,
         JSON.stringify(updated)
       );
 
@@ -656,7 +793,7 @@ function Topbar({ onLogout }) {
     event.stopPropagation();
 
     localStorage.removeItem(
-      SEARCH_HISTORY_KEY
+      searchHistoryKey
     );
 
     setSearchHistory([]);
@@ -669,7 +806,7 @@ function Topbar({ onLogout }) {
   const resolveSearchPath = (item) => {
     if (
       isAdmin &&
-      item.id === "settings"
+      (item.id === "admin-settings" || item.id === "settings")
     ) {
       return "/admin/settings";
     }
@@ -752,10 +889,9 @@ function Topbar({ onLogout }) {
       return;
     }
 
-    const path =
-      `/tracker?search=${encodeURIComponent(
-        query
-      )}`;
+    const path = isAdmin
+      ? `/admin?search=${encodeURIComponent(query)}`
+      : `/tracker?search=${encodeURIComponent(query)}`;
 
     saveSearchHistory(
       query,
@@ -819,6 +955,26 @@ function Topbar({ onLogout }) {
 
     setSearchFocused(true);
   };
+
+  /* =========================================================
+     LOAD ROLE-AWARE SEARCH HISTORY
+     ========================================================= */
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(searchHistoryKey);
+
+      if (!saved) {
+        setSearchHistory([]);
+        return;
+      }
+
+      const parsed = JSON.parse(saved);
+      setSearchHistory(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setSearchHistory([]);
+    }
+  }, [searchHistoryKey]);
 
   /* =========================================================
      CLICK OUTSIDE

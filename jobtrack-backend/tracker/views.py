@@ -62,6 +62,9 @@ from .models import (
     Payment,
     Resume,
     ATSAnalysis,
+    JobMatchAnalysis,
+    CareerGoal,
+    CareerCopilotPlan,
     PlatformSettings,
 )
 
@@ -72,6 +75,9 @@ from .serializers import (
     JobPreferenceSerializer,
     ResumeSerializer,
     ATSAnalysisSerializer,
+    JobMatchAnalysisSerializer,
+    CareerGoalSerializer,
+    CareerCopilotPlanSerializer,
 )
 
 from .tasks import sync_gmail_for_user
@@ -486,6 +492,773 @@ Rules:
         },
         status=status.HTTP_200_OK,
     )
+
+
+# ============================================================
+# AI JOB MATCH
+# ============================================================
+
+@api_view(["POST"])
+@permission_classes([PlatformAccessPermission])
+def ai_job_match(request):
+    """
+    Analyze a job against one of the authenticated user's saved resumes.
+
+    The overall score is deliberately calculated by the backend from the
+    component scores returned by Gemini, using transparent fixed weights:
+    skills 35%, experience 25%, projects 20%, education 10%, keywords 10%.
+    """
+
+    resume_id = request.data.get("resume_id")
+    job_title = str(request.data.get("job_title", "")).strip()
+    company = str(request.data.get("company", "")).strip()
+    job_description = str(request.data.get("job_description", "")).strip()
+    job_url = str(request.data.get("job_url", "")).strip()
+    location = str(request.data.get("location", "")).strip()
+    application_id = request.data.get("application_id")
+
+    if not resume_id:
+        return Response(
+            {"detail": "resume_id is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(job_description) < 80:
+        return Response(
+            {"detail": "This job does not contain enough description text to analyze."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if len(job_description) > 30000:
+        return Response(
+            {"detail": "The Job Description is too long. Please keep it under 30,000 characters."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    resume = get_object_or_404(
+        Resume,
+        id=resume_id,
+        user=request.user,
+    )
+
+    application = None
+    if application_id:
+        application = get_object_or_404(
+            Application,
+            id=application_id,
+            user=request.user,
+        )
+
+    resume_json = json.dumps(
+        resume.data or {},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )[:30000]
+
+    prompt = f"""
+You are JobTrack AI, an evidence-based career matching engine.
+
+Compare the candidate's resume with the target job.
+
+Do not invent candidate facts. Do not assume a skill just because it is
+common for the role. Use only evidence present in the resume.
+
+Return ONLY valid JSON with exactly this structure:
+{{
+  "skills_score": 0,
+  "experience_score": 0,
+  "projects_score": 0,
+  "education_score": 0,
+  "keyword_score": 0,
+  "matched_skills": ["Python"],
+  "missing_skills": ["Kubernetes"],
+  "important_requirements": [
+    {{"requirement": "Django", "matched": true, "evidence": "Resume evidence"}}
+  ],
+  "strengths": ["..."],
+  "concerns": ["..."],
+  "recommendation_reason": "Evidence-based explanation of whether the candidate should apply."
+}}
+
+Scoring guidance:
+- skills_score: how strongly the candidate's demonstrated skills match the job.
+- experience_score: relevance of demonstrated professional/internship experience.
+- projects_score: relevance of demonstrated projects.
+- education_score: fit of education requirements.
+- keyword_score: meaningful overlap of important job terminology.
+- Every score must be an integer from 0 to 100.
+- Missing skills means important requirements not clearly supported by the resume.
+- matched_skills must be supported by the resume.
+- Keep matched_skills and missing_skills concise.
+- Keep important_requirements to at most 12 items.
+- Keep strengths and concerns to at most 8 items each.
+- Never manufacture years of experience, metrics, employers, certifications, technologies, or responsibilities.
+
+RESUME JSON:
+{resume_json}
+
+JOB TITLE:
+{job_title}
+
+COMPANY:
+{company}
+
+JOB DESCRIPTION:
+{job_description}
+"""
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.6-flash",
+            contents=prompt,
+        )
+        analysis = json.loads(_clean_gemini_json(response.text))
+    except json.JSONDecodeError as exc:
+        return Response(
+            {"detail": "Gemini returned invalid Job Match JSON.", "details": str(exc)},
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+    except Exception as exc:
+        print("AI JOB MATCH ERROR:", repr(exc))
+        return Response(
+            {"detail": "AI Job Match is temporarily unavailable. Check the Gemini API configuration."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    def safe_score(key):
+        try:
+            return max(0, min(100, int(analysis.get(key, 0))))
+        except (TypeError, ValueError):
+            return 0
+
+    skills_score = safe_score("skills_score")
+    experience_score = safe_score("experience_score")
+    projects_score = safe_score("projects_score")
+    education_score = safe_score("education_score")
+    keyword_score = safe_score("keyword_score")
+
+    overall_score = round(
+        skills_score * 0.35
+        + experience_score * 0.25
+        + projects_score * 0.20
+        + education_score * 0.10
+        + keyword_score * 0.10
+    )
+
+    if overall_score >= 80:
+        recommendation = "strongly_apply"
+    elif overall_score >= 65:
+        recommendation = "apply"
+    elif overall_score >= 50:
+        recommendation = "consider"
+    else:
+        recommendation = "low_match"
+
+    score_explanation = (
+        "Overall score = Skills 35% + Experience 25% + Projects 20% + "
+        "Education 10% + Keyword relevance 10%. "
+        f"Using your component scores ({skills_score}, {experience_score}, "
+        f"{projects_score}, {education_score}, {keyword_score}) produces "
+        f"{overall_score}%."
+    )
+
+    matched_skills = analysis.get("matched_skills", [])
+    missing_skills = analysis.get("missing_skills", [])
+    important_requirements = analysis.get("important_requirements", [])
+    strengths = analysis.get("strengths", [])
+    concerns = analysis.get("concerns", [])
+
+    if not isinstance(matched_skills, list):
+        matched_skills = []
+    if not isinstance(missing_skills, list):
+        missing_skills = []
+    if not isinstance(important_requirements, list):
+        important_requirements = []
+    if not isinstance(strengths, list):
+        strengths = []
+    if not isinstance(concerns, list):
+        concerns = []
+
+    record = JobMatchAnalysis.objects.create(
+        user=request.user,
+        resume=resume,
+        application=application,
+        job_title=job_title,
+        company=company,
+        job_description=job_description,
+        job_url=job_url,
+        location=location,
+        overall_score=overall_score,
+        skills_score=skills_score,
+        experience_score=experience_score,
+        projects_score=projects_score,
+        education_score=education_score,
+        keyword_score=keyword_score,
+        matched_skills=matched_skills[:20],
+        missing_skills=missing_skills[:20],
+        important_requirements=important_requirements[:12],
+        strengths=strengths[:8],
+        concerns=concerns[:8],
+        recommendation=recommendation,
+        recommendation_reason=str(
+            analysis.get("recommendation_reason", "")
+        )[:5000],
+        score_explanation=score_explanation,
+    )
+
+    return Response(
+        JobMatchAnalysisSerializer(record).data,
+        status=status.HTTP_200_OK,
+    )
+
+
+# ============================================================
+# AI CAREER COPILOT
+# ============================================================
+
+@api_view(["GET", "POST"])
+@permission_classes([PlatformAccessPermission])
+def career_copilot(request):
+    """
+    GET: return the current career goal and latest generated plan.
+    POST: save a target role/time horizon and generate a fresh plan.
+    """
+
+    if request.method == "GET":
+        goal = CareerGoal.objects.filter(user=request.user).first()
+        latest_plan = (
+            CareerCopilotPlan.objects
+            .filter(user=request.user)
+            .select_related("goal")
+            .first()
+        )
+
+        return Response({
+            "goal": CareerGoalSerializer(goal).data if goal else None,
+            "plan": (
+                CareerCopilotPlanSerializer(latest_plan).data
+                if latest_plan else None
+            ),
+        })
+
+    target_role = str(request.data.get("target_role", "")).strip()
+    days = request.data.get("days", 90)
+
+    if not target_role:
+        return Response(
+            {"detail": "target_role is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        days = max(7, min(365, int(days)))
+    except (TypeError, ValueError):
+        days = 90
+
+    target_date = timezone.localdate() + timedelta(days=days)
+
+    goal, _ = CareerGoal.objects.update_or_create(
+        user=request.user,
+        defaults={
+            "target_role": target_role,
+            "target_date": target_date,
+        },
+    )
+
+    resume = (
+        Resume.objects
+        .filter(user=request.user)
+        .order_by("-updated_at")
+        .first()
+    )
+
+    if not resume:
+        return Response(
+            {"detail": "Create or import a resume before generating your Career Copilot plan."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    recent_matches = list(
+        JobMatchAnalysis.objects
+        .filter(user=request.user)
+        .order_by("-created_at")[:20]
+    )
+
+    applications = list(
+        Application.objects
+        .filter(user=request.user)
+        .order_by("-created_at")[:20]
+        .values("company", "role_title", "status")
+    )
+
+    preferences = (
+        JobPreference.objects
+        .filter(user=request.user)
+        .first()
+    )
+
+    resume_json = json.dumps(
+        resume.data or {},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )[:25000]
+
+    match_summary = [
+        {
+            "job_title": item.job_title,
+            "company": item.company,
+            "score": item.overall_score,
+            "matched_skills": item.matched_skills,
+            "missing_skills": item.missing_skills,
+        }
+        for item in recent_matches
+    ]
+
+    # ------------------------------------------------------------
+    # CAREER INSIGHTS SIGNALS
+    # Feed the deterministic Job Match analytics into Copilot so the
+    # generated plan is guided by the candidate's actual patterns.
+    # ------------------------------------------------------------
+    insight_analyses = list(
+        JobMatchAnalysis.objects
+        .filter(user=request.user)
+        .order_by("-created_at")[:100]
+    )
+
+    def _insight_average(values):
+        return round(sum(values) / len(values)) if values else 0
+
+    insight_scores = [int(item.overall_score or 0) for item in insight_analyses]
+
+    career_insights_summary = {
+        "total_analyses": len(insight_analyses),
+        "average_score": _insight_average(insight_scores),
+        "best_score": max(insight_scores) if insight_scores else 0,
+        "score_distribution": {
+            "strong": sum(score >= 80 for score in insight_scores),
+            "good": sum(65 <= score < 80 for score in insight_scores),
+            "consider": sum(50 <= score < 65 for score in insight_scores),
+            "low": sum(score < 50 for score in insight_scores),
+        },
+        "component_averages": {
+            "skills": _insight_average([int(item.skills_score or 0) for item in insight_analyses]),
+            "experience": _insight_average([int(item.experience_score or 0) for item in insight_analyses]),
+            "projects": _insight_average([int(item.projects_score or 0) for item in insight_analyses]),
+            "education": _insight_average([int(item.education_score or 0) for item in insight_analyses]),
+            "keywords": _insight_average([int(item.keyword_score or 0) for item in insight_analyses]),
+        },
+    }
+
+    role_groups = {}
+    matched_counts = {}
+    missing_counts = {}
+
+    def _add_skill_count(target, value):
+        if not isinstance(value, str):
+            return
+        cleaned = re.sub(r"\s+", " ", value).strip()
+        if not cleaned:
+            return
+        normalized = cleaned.lower()
+        if normalized in target:
+            target[normalized]["count"] += 1
+        else:
+            target[normalized] = {"skill": cleaned, "count": 1}
+
+    for item in insight_analyses:
+        role = str(item.job_title or "").strip()
+        if role:
+            normalized_role = re.sub(r"\s+", " ", role).strip().lower()
+            group = role_groups.setdefault(
+                normalized_role,
+                {"role": role, "scores": [], "companies": set()},
+            )
+            group["scores"].append(int(item.overall_score or 0))
+            if item.company:
+                group["companies"].add(item.company.strip())
+
+        for skill in item.matched_skills or []:
+            _add_skill_count(matched_counts, skill)
+        for skill in item.missing_skills or []:
+            _add_skill_count(missing_counts, skill)
+
+    best_fit_roles_for_copilot = []
+    for group in role_groups.values():
+        role_scores = group["scores"]
+        best_fit_roles_for_copilot.append({
+            "role": group["role"],
+            "average_score": _insight_average(role_scores),
+            "best_score": max(role_scores),
+            "analyses": len(role_scores),
+            "companies": sorted(group["companies"])[:5],
+        })
+
+    best_fit_roles_for_copilot.sort(
+        key=lambda item: (item["average_score"], item["best_score"], item["analyses"]),
+        reverse=True,
+    )
+
+    career_insights_summary["best_fit_roles"] = best_fit_roles_for_copilot[:6]
+    career_insights_summary["strongest_skills"] = sorted(
+        matched_counts.values(),
+        key=lambda item: item["count"],
+        reverse=True,
+    )[:10]
+    career_insights_summary["recurring_skill_gaps"] = sorted(
+        missing_counts.values(),
+        key=lambda item: item["count"],
+        reverse=True,
+    )[:10]
+
+    if career_insights_summary["total_analyses"]:
+        top_role = (career_insights_summary["best_fit_roles"] or [{}])[0].get("role")
+        top_gap = (career_insights_summary["recurring_skill_gaps"] or [{}])[0].get("skill")
+        average_score = career_insights_summary["average_score"]
+        if top_role and top_gap:
+            career_insights_summary["recommendation"] = (
+                f"Your strongest observed role pattern is {top_role}, while {top_gap} "
+                f"is a recurring gap. Prioritize that gap while targeting roles in this family. "
+                f"Your current average AI Job Match is {average_score}%."
+            )
+        elif top_role:
+            career_insights_summary["recommendation"] = (
+                f"Your strongest observed role pattern is {top_role}. "
+                f"Your current average AI Job Match is {average_score}%."
+            )
+        else:
+            career_insights_summary["recommendation"] = (
+                f"Your current average AI Job Match is {average_score}%. "
+                "Use the component scores and recurring gaps to prioritize your preparation."
+            )
+    else:
+        career_insights_summary["recommendation"] = (
+            "No AI Job Match history is available yet. Focus the plan on the resume, "
+            "saved interests, and target role until more jobs are analyzed."
+        )
+
+    prompt = f"""
+You are JobTrack Career Copilot.
+
+Create a realistic, personalized career strategy for a candidate who wants
+to become a "{target_role}" within {days} days.
+
+Use the candidate's resume, application activity, job-match history, saved
+job interests, and the deterministic Career Insights below. Do not invent
+candidate facts. Treat Career Insights as evidence calculated from saved
+Job Match results, not as facts beyond those results.
+
+Return ONLY valid JSON:
+{{
+  "readiness_score": 0,
+  "summary": "Short personalized assessment.",
+  "skill_gaps": [
+    {{"skill": "Docker", "why": "Why it matters", "priority": "high"}}
+  ],
+  "recommended_roles": [
+    {{"role": "Django Backend Developer", "reason": "Why this role fits"}}
+  ],
+  "weekly_plan": [
+    {{"week": 1, "focus": "Foundation", "actions": ["...", "..."]}}
+  ],
+  "interview_plan": ["..."],
+  "follow_up_recommendations": ["..."]
+}}
+
+Rules:
+- readiness_score is 0-100.
+- Skill gaps must be based on evidence from the resume and job-match history.
+- Do not claim the candidate has a skill unless the resume supports it.
+- Recommend roles that logically fit the current profile.
+- Keep the plan actionable and realistic for {days} days.
+- weekly_plan should cover the whole period at a high level, not just one week.
+- Keep skill_gaps <= 8, recommended_roles <= 6, interview_plan <= 8,
+  follow_up_recommendations <= 8.
+- weekly_plan may contain one object per week, up to 12 weeks.
+
+TARGET ROLE:
+{target_role}
+
+TARGET DATE:
+{target_date.isoformat()}
+
+RESUME:
+{resume_json}
+
+SAVED INTERESTS:
+{json.dumps(preferences.interests if preferences else [], ensure_ascii=False)}
+
+RECENT APPLICATIONS:
+{json.dumps(applications, ensure_ascii=False)}
+
+RECENT JOB MATCHES:
+{json.dumps(match_summary, ensure_ascii=False)}
+
+CAREER INSIGHTS (CALCULATED FROM UP TO 100 SAVED JOB MATCHES):
+{json.dumps(career_insights_summary, ensure_ascii=False)}
+
+CAREER INSIGHTS USAGE RULES:
+- Use recurring_skill_gaps to prioritize skill_gaps when they are relevant to the target role.
+- Use best_fit_roles to recommend roles that are supported by actual Job Match history.
+- Use strongest_skills to recognize demonstrated strengths, but do not claim proficiency beyond resume evidence.
+- Use component_averages to explain readiness and choose realistic learning priorities.
+- If the target role conflicts with the strongest historical role patterns, explain the gap and create a bridge plan rather than silently changing the target role.
+- Do not copy the Career Insights recommendation blindly; turn it into actionable steps for the target role.
+"""
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.6-flash",
+            contents=prompt,
+        )
+        plan_data = json.loads(_clean_gemini_json(response.text))
+    except json.JSONDecodeError as exc:
+        return Response(
+            {"detail": "Gemini returned invalid Career Copilot JSON.", "details": str(exc)},
+            status=status.HTTP_502_BAD_GATEWAY,
+        )
+    except Exception as exc:
+        print("CAREER COPILOT ERROR:", repr(exc))
+        return Response(
+            {"detail": "Career Copilot is temporarily unavailable. Check the Gemini API configuration."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    try:
+        readiness_score = max(
+            0,
+            min(100, int(plan_data.get("readiness_score", 0))),
+        )
+    except (TypeError, ValueError):
+        readiness_score = 0
+
+    plan = CareerCopilotPlan.objects.create(
+        user=request.user,
+        goal=goal,
+        readiness_score=readiness_score,
+        summary=str(plan_data.get("summary", ""))[:10000],
+        skill_gaps=plan_data.get("skill_gaps", [])[:8] if isinstance(plan_data.get("skill_gaps", []), list) else [],
+        recommended_roles=plan_data.get("recommended_roles", [])[:6] if isinstance(plan_data.get("recommended_roles", []), list) else [],
+        weekly_plan=plan_data.get("weekly_plan", [])[:12] if isinstance(plan_data.get("weekly_plan", []), list) else [],
+        interview_plan=plan_data.get("interview_plan", [])[:8] if isinstance(plan_data.get("interview_plan", []), list) else [],
+        follow_up_recommendations=plan_data.get("follow_up_recommendations", [])[:8] if isinstance(plan_data.get("follow_up_recommendations", []), list) else [],
+    )
+
+    return Response(
+        {
+            "goal": CareerGoalSerializer(goal).data,
+            "plan": CareerCopilotPlanSerializer(plan).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# ============================================================
+# AI CAREER INSIGHTS
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([PlatformAccessPermission])
+def ai_career_insights(request):
+    """
+    Build deterministic career insights from the authenticated user's
+    Job Match history.
+
+    No Gemini call is used here. These insights are calculated directly from
+    saved JobMatchAnalysis records so the numbers remain transparent,
+    repeatable, fast, and inexpensive.
+    """
+
+    analyses = list(
+        JobMatchAnalysis.objects
+        .filter(user=request.user)
+        .order_by("-created_at")[:100]
+    )
+
+    if not analyses:
+        return Response({
+            "total_analyses": 0,
+            "average_score": 0,
+            "best_score": 0,
+            "score_distribution": {
+                "strong": 0,
+                "good": 0,
+                "consider": 0,
+                "low": 0,
+            },
+            "component_averages": {
+                "skills": 0,
+                "experience": 0,
+                "projects": 0,
+                "education": 0,
+                "keywords": 0,
+            },
+            "best_fit_roles": [],
+            "strongest_skills": [],
+            "recurring_skill_gaps": [],
+            "recent_matches": [],
+            "recommendation": (
+                "Analyze a few jobs with JobTrack AI to discover your strongest "
+                "target roles and recurring skill gaps."
+            ),
+        })
+
+    def average(values):
+        return round(sum(values) / len(values)) if values else 0
+
+    scores = [int(item.overall_score or 0) for item in analyses]
+
+    component_averages = {
+        "skills": average([int(item.skills_score or 0) for item in analyses]),
+        "experience": average([int(item.experience_score or 0) for item in analyses]),
+        "projects": average([int(item.projects_score or 0) for item in analyses]),
+        "education": average([int(item.education_score or 0) for item in analyses]),
+        "keywords": average([int(item.keyword_score or 0) for item in analyses]),
+    }
+
+    score_distribution = {
+        "strong": sum(score >= 80 for score in scores),
+        "good": sum(65 <= score < 80 for score in scores),
+        "consider": sum(50 <= score < 65 for score in scores),
+        "low": sum(score < 50 for score in scores),
+    }
+
+    # ------------------------------------------------------------
+    # BEST-FIT ROLES
+    # ------------------------------------------------------------
+    role_groups = {}
+    for item in analyses:
+        role = str(item.job_title or "").strip()
+        if not role:
+            continue
+
+        normalized = re.sub(r"\s+", " ", role).strip().lower()
+        group = role_groups.setdefault(
+            normalized,
+            {
+                "role": role,
+                "scores": [],
+                "companies": set(),
+            },
+        )
+        group["scores"].append(int(item.overall_score or 0))
+        if item.company:
+            group["companies"].add(item.company.strip())
+
+    best_fit_roles = []
+    for group in role_groups.values():
+        role_scores = group["scores"]
+        best_fit_roles.append({
+            "role": group["role"],
+            "average_score": average(role_scores),
+            "best_score": max(role_scores),
+            "analyses": len(role_scores),
+            "companies": sorted(group["companies"])[:5],
+        })
+
+    best_fit_roles.sort(
+        key=lambda item: (item["average_score"], item["best_score"], item["analyses"]),
+        reverse=True,
+    )
+    best_fit_roles = best_fit_roles[:6]
+
+    # ------------------------------------------------------------
+    # SKILL FREQUENCIES
+    # ------------------------------------------------------------
+    matched_counts = {}
+    missing_counts = {}
+
+    def add_frequency(target, value):
+        if not isinstance(value, str):
+            return
+        cleaned = re.sub(r"\s+", " ", value).strip()
+        if not cleaned:
+            return
+        normalized = cleaned.lower()
+        existing = target.get(normalized)
+        if existing:
+            existing["count"] += 1
+        else:
+            target[normalized] = {"skill": cleaned, "count": 1}
+
+    for item in analyses:
+        for skill in item.matched_skills or []:
+            add_frequency(matched_counts, skill)
+        for skill in item.missing_skills or []:
+            add_frequency(missing_counts, skill)
+
+    strongest_skills = sorted(
+        matched_counts.values(),
+        key=lambda item: item["count"],
+        reverse=True,
+    )[:10]
+
+    recurring_skill_gaps = sorted(
+        missing_counts.values(),
+        key=lambda item: item["count"],
+        reverse=True,
+    )[:10]
+
+    # ------------------------------------------------------------
+    # RECENT MATCHES
+    # ------------------------------------------------------------
+    recent_matches = [
+        {
+            "id": item.id,
+            "job_title": item.job_title,
+            "company": item.company,
+            "score": item.overall_score,
+            "recommendation": item.recommendation,
+            "created_at": item.created_at,
+        }
+        for item in analyses[:8]
+    ]
+
+    # ------------------------------------------------------------
+    # DETERMINISTIC RECOMMENDATION
+    # ------------------------------------------------------------
+    average_score = average(scores)
+    top_role = best_fit_roles[0] if best_fit_roles else None
+    top_gap = recurring_skill_gaps[0] if recurring_skill_gaps else None
+
+    if top_role:
+        recommendation = (
+            f"Your strongest analyzed target is {top_role['role']} with an "
+            f"average match of {top_role['average_score']}%."
+        )
+    else:
+        recommendation = (
+            "Continue analyzing jobs to identify the roles where your profile "
+            "has the strongest fit."
+        )
+
+    if top_gap and top_gap["count"] >= 2:
+        recommendation += (
+            f" {top_gap['skill']} is your most recurring skill gap, appearing "
+            f"in {top_gap['count']} analyzed job matches."
+        )
+
+    if average_score >= 80:
+        recommendation += " Your current analyzed-job fit is strong; prioritize targeted applications."
+    elif average_score >= 65:
+        recommendation += " Your fit is promising; close the recurring gaps while applying selectively."
+    elif average_score >= 50:
+        recommendation += " Your fit is mixed; focus on the highest-frequency gaps before broadening applications."
+    else:
+        recommendation += " Your analyzed fit is currently low; strengthen core requirements before broad applications."
+
+    return Response({
+        "total_analyses": len(analyses),
+        "average_score": average_score,
+        "best_score": max(scores),
+        "score_distribution": score_distribution,
+        "component_averages": component_averages,
+        "best_fit_roles": best_fit_roles,
+        "strongest_skills": strongest_skills,
+        "recurring_skill_gaps": recurring_skill_gaps,
+        "recent_matches": recent_matches,
+        "recommendation": recommendation,
+    })
+
 
 # ============================================================
 # AI ATS ANALYSIS
@@ -5990,6 +6763,541 @@ def payment_history(request):
 #======================================================================================
 #Admin
 #=======================================================================================
+
+
+# ============================================================
+# ADMIN - AI ANALYTICS
+# ============================================================
+
+@api_view(["GET"])
+@permission_classes([IsJobTrackAdmin])
+def admin_ai_analytics(request):
+    """
+    Admin AI analytics.
+
+    Without user_id:
+      - returns platform overview plus an AI-user directory.
+
+    With user_id:
+      - returns the selected user's complete AI activity:
+        Job Match history, Career Insights-style aggregates, Career Goals,
+        Career Copilot plans, skill gaps and strengths.
+    """
+
+    def safe_number(value):
+        if value is None:
+            return 0
+        try:
+            return round(float(value), 1)
+        except (TypeError, ValueError):
+            return 0
+
+    def display_name(user):
+        return (
+            user.get_full_name()
+            or getattr(user, "username", "")
+            or getattr(user, "email", "")
+            or f"User #{user.id}"
+        )
+
+    def parse_list(value):
+        if isinstance(value, list):
+            return value
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+                if isinstance(parsed, list):
+                    return parsed
+            except (TypeError, ValueError, json.JSONDecodeError):
+                pass
+            return [value] if value.strip() else []
+        return []
+
+    def clean_skill_values(raw):
+        result = []
+        for value in parse_list(raw):
+            if isinstance(value, dict):
+                value = (
+                    value.get("skill")
+                    or value.get("name")
+                    or value.get("title")
+                    or ""
+                )
+            if isinstance(value, str):
+                cleaned = " ".join(value.split()).strip()
+                if cleaned:
+                    result.append(cleaned)
+        return result
+
+    def iso(value):
+        return value.isoformat() if value else None
+
+    selected_user_id = request.query_params.get("user_id")
+
+    # ============================================================
+    # SELECTED USER DETAIL
+    # ============================================================
+
+    if selected_user_id:
+        try:
+            selected_user = User.objects.get(pk=int(selected_user_id))
+        except (User.DoesNotExist, TypeError, ValueError):
+            return Response(
+                {"detail": "User not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        matches = list(
+            JobMatchAnalysis.objects
+            .filter(user=selected_user)
+            .order_by("-created_at")[:100]
+        )
+
+        plans = list(
+            CareerCopilotPlan.objects
+            .filter(user=selected_user)
+            .select_related("goal")
+            .order_by("-created_at")[:20]
+        )
+
+        goals = list(
+            CareerGoal.objects
+            .filter(user=selected_user)
+            .order_by("-updated_at", "-created_at")[:10]
+        )
+
+        match_aggregate = JobMatchAnalysis.objects.filter(
+            user=selected_user
+        ).aggregate(
+            average_score=models.Avg("overall_score"),
+            best_score=models.Max("overall_score"),
+            average_skills=models.Avg("skills_score"),
+            average_experience=models.Avg("experience_score"),
+            average_projects=models.Avg("projects_score"),
+            average_education=models.Avg("education_score"),
+            average_keywords=models.Avg("keyword_score"),
+        )
+
+        copilot_aggregate = CareerCopilotPlan.objects.filter(
+            user=selected_user
+        ).aggregate(
+            average_readiness=models.Avg("readiness_score"),
+            best_readiness=models.Max("readiness_score"),
+        )
+
+        distribution = {
+            "strong": sum(1 for row in matches if (row.overall_score or 0) >= 80),
+            "good": sum(
+                1 for row in matches
+                if 65 <= (row.overall_score or 0) < 80
+            ),
+            "consider": sum(
+                1 for row in matches
+                if 50 <= (row.overall_score or 0) < 65
+            ),
+            "low": sum(1 for row in matches if (row.overall_score or 0) < 50),
+        }
+
+        matched_counts = {}
+        missing_counts = {}
+
+        for match_record in matches:
+            for skill in clean_skill_values(match_record.matched_skills):
+                key = skill.casefold()
+                if key not in matched_counts:
+                    matched_counts[key] = {"skill": skill, "count": 0}
+                matched_counts[key]["count"] += 1
+
+            for skill in clean_skill_values(match_record.missing_skills):
+                key = skill.casefold()
+                if key not in missing_counts:
+                    missing_counts[key] = {"skill": skill, "count": 0}
+                missing_counts[key]["count"] += 1
+
+        strongest_skills = sorted(
+            matched_counts.values(),
+            key=lambda item: (-item["count"], item["skill"].lower()),
+        )[:15]
+
+        recurring_gaps = sorted(
+            missing_counts.values(),
+            key=lambda item: (-item["count"], item["skill"].lower()),
+        )[:15]
+
+        recent_matches = [
+            {
+                "id": record.id,
+                "job_title": record.job_title or "Untitled job",
+                "company": record.company or "Unknown company",
+                "location": record.location or "",
+                "job_url": record.job_url or "",
+                "score": safe_number(record.overall_score),
+                "skills_score": safe_number(record.skills_score),
+                "experience_score": safe_number(record.experience_score),
+                "projects_score": safe_number(record.projects_score),
+                "education_score": safe_number(record.education_score),
+                "keyword_score": safe_number(record.keyword_score),
+                "matched_skills": clean_skill_values(record.matched_skills),
+                "missing_skills": clean_skill_values(record.missing_skills),
+                "important_requirements": clean_skill_values(
+                    record.important_requirements
+                ),
+                "strengths": clean_skill_values(record.strengths),
+                "concerns": clean_skill_values(record.concerns),
+                "recommendation": record.recommendation or "",
+                "recommendation_reason": record.recommendation_reason or "",
+                "score_explanation": record.score_explanation or "",
+                "created_at": iso(record.created_at),
+            }
+            for record in matches
+        ]
+
+        serialized_plans = [
+            {
+                "id": plan.id,
+                "goal_id": plan.goal_id,
+                "target_role": (
+                    getattr(plan.goal, "target_role", None)
+                    or "Career goal"
+                ),
+                "readiness_score": safe_number(plan.readiness_score),
+                "summary": plan.summary or "",
+                "skill_gaps": plan.skill_gaps or [],
+                "recommended_roles": plan.recommended_roles or [],
+                "weekly_plan": plan.weekly_plan or [],
+                "interview_plan": plan.interview_plan or [],
+                "follow_up_recommendations": (
+                    plan.follow_up_recommendations or []
+                ),
+                "created_at": iso(plan.created_at),
+            }
+            for plan in plans
+        ]
+
+        serialized_goals = [
+            {
+                "id": goal.id,
+                "target_role": goal.target_role or "",
+                "target_date": iso(goal.target_date),
+                "created_at": iso(goal.created_at),
+                "updated_at": iso(goal.updated_at),
+            }
+            for goal in goals
+        ]
+
+        last_ai_activity = None
+        activity_dates = [
+            record.created_at for record in matches if record.created_at
+        ] + [
+            plan.created_at for plan in plans if plan.created_at
+        ]
+        if activity_dates:
+            last_ai_activity = max(activity_dates)
+
+        return Response({
+            "user": {
+                "id": selected_user.id,
+                "name": display_name(selected_user),
+                "username": getattr(selected_user, "username", ""),
+                "email": getattr(selected_user, "email", ""),
+                "is_active": selected_user.is_active,
+                "is_staff": selected_user.is_staff,
+                "joined_at": iso(selected_user.date_joined),
+                "last_login": iso(selected_user.last_login),
+            },
+            "overview": {
+                "job_matches": len(matches),
+                "total_job_matches": JobMatchAnalysis.objects.filter(
+                    user=selected_user
+                ).count(),
+                "career_copilot_plans": CareerCopilotPlan.objects.filter(
+                    user=selected_user
+                ).count(),
+                "career_goals": CareerGoal.objects.filter(
+                    user=selected_user
+                ).count(),
+                "average_match": safe_number(
+                    match_aggregate["average_score"]
+                ),
+                "best_match": safe_number(match_aggregate["best_score"]),
+                "average_readiness": safe_number(
+                    copilot_aggregate["average_readiness"]
+                ),
+                "best_readiness": safe_number(
+                    copilot_aggregate["best_readiness"]
+                ),
+                "last_ai_activity": iso(last_ai_activity),
+            },
+            "match_insights": {
+                "distribution": distribution,
+                "component_averages": {
+                    "skills": safe_number(match_aggregate["average_skills"]),
+                    "experience": safe_number(
+                        match_aggregate["average_experience"]
+                    ),
+                    "projects": safe_number(
+                        match_aggregate["average_projects"]
+                    ),
+                    "education": safe_number(
+                        match_aggregate["average_education"]
+                    ),
+                    "keywords": safe_number(
+                        match_aggregate["average_keywords"]
+                    ),
+                },
+                "strongest_skills": strongest_skills,
+                "recurring_skill_gaps": recurring_gaps,
+            },
+            "career_goals": serialized_goals,
+            "copilot_plans": serialized_plans,
+            "recent_matches": recent_matches,
+        })
+
+    # ============================================================
+    # PLATFORM OVERVIEW + USER DIRECTORY
+    # ============================================================
+
+    total_matches = JobMatchAnalysis.objects.count()
+    total_copilot_plans = CareerCopilotPlan.objects.count()
+
+    match_user_ids = set(
+        JobMatchAnalysis.objects.values_list("user_id", flat=True).distinct()
+    )
+    copilot_user_ids = set(
+        CareerCopilotPlan.objects.values_list("user_id", flat=True).distinct()
+    )
+    ai_user_ids = match_user_ids | copilot_user_ids
+
+    match_aggregate = JobMatchAnalysis.objects.aggregate(
+        average_score=models.Avg("overall_score"),
+        best_score=models.Max("overall_score"),
+    )
+
+    copilot_aggregate = CareerCopilotPlan.objects.aggregate(
+        average_readiness=models.Avg("readiness_score"),
+        best_readiness=models.Max("readiness_score"),
+    )
+
+    distribution = {
+        "strong": JobMatchAnalysis.objects.filter(overall_score__gte=80).count(),
+        "good": JobMatchAnalysis.objects.filter(
+            overall_score__gte=65, overall_score__lt=80
+        ).count(),
+        "consider": JobMatchAnalysis.objects.filter(
+            overall_score__gte=50, overall_score__lt=65
+        ).count(),
+        "low": JobMatchAnalysis.objects.filter(overall_score__lt=50).count(),
+    }
+
+    component_aggregate = JobMatchAnalysis.objects.aggregate(
+        skills=models.Avg("skills_score"),
+        experience=models.Avg("experience_score"),
+        projects=models.Avg("projects_score"),
+        education=models.Avg("education_score"),
+        keywords=models.Avg("keyword_score"),
+    )
+
+    role_rows = (
+        JobMatchAnalysis.objects
+        .exclude(job_title__isnull=True)
+        .exclude(job_title__exact="")
+        .values("job_title")
+        .annotate(
+            analyses=models.Count("id"),
+            average_score=models.Avg("overall_score"),
+            best_score=models.Max("overall_score"),
+        )
+        .order_by("-analyses", "-average_score")[:12]
+    )
+
+    top_roles = [
+        {
+            "role": row["job_title"],
+            "analyses": row["analyses"],
+            "average_score": safe_number(row["average_score"]),
+            "best_score": safe_number(row["best_score"]),
+        }
+        for row in role_rows
+    ]
+
+    gap_counts = {}
+    for row in JobMatchAnalysis.objects.order_by("-created_at").values(
+        "missing_skills"
+    )[:500]:
+        for skill in clean_skill_values(row.get("missing_skills")):
+            key = skill.casefold()
+            if key not in gap_counts:
+                gap_counts[key] = {"skill": skill, "count": 0}
+            gap_counts[key]["count"] += 1
+
+    skill_counts = {}
+    for row in JobMatchAnalysis.objects.order_by("-created_at").values(
+        "matched_skills"
+    )[:500]:
+        for skill in clean_skill_values(row.get("matched_skills")):
+            key = skill.casefold()
+            if key not in skill_counts:
+                skill_counts[key] = {"skill": skill, "count": 0}
+            skill_counts[key]["count"] += 1
+
+    top_skill_gaps = sorted(
+        gap_counts.values(),
+        key=lambda item: (-item["count"], item["skill"].lower()),
+    )[:10]
+
+    top_strong_skills = sorted(
+        skill_counts.values(),
+        key=lambda item: (-item["count"], item["skill"].lower()),
+    )[:10]
+
+    goal_roles = (
+        CareerGoal.objects
+        .exclude(target_role__isnull=True)
+        .exclude(target_role__exact="")
+        .values("target_role")
+        .annotate(users=models.Count("user", distinct=True))
+        .order_by("-users", "target_role")[:8]
+    )
+
+    top_target_roles = [
+        {"role": row["target_role"], "users": row["users"]}
+        for row in goal_roles
+    ]
+
+    recent_matches = (
+        JobMatchAnalysis.objects
+        .select_related("user")
+        .order_by("-created_at")[:8]
+    )
+
+    recent_activity = [
+        {
+            "type": "job_match",
+            "user": display_name(record.user),
+            "user_id": record.user_id,
+            "job_title": record.job_title or "Untitled job",
+            "score": safe_number(record.overall_score),
+            "created_at": iso(record.created_at),
+        }
+        for record in recent_matches
+    ]
+
+    recent_plans = (
+        CareerCopilotPlan.objects
+        .select_related("user", "goal")
+        .order_by("-created_at")[:8]
+    )
+
+    recent_activity.extend([
+        {
+            "type": "career_copilot",
+            "user": display_name(record.user),
+            "user_id": record.user_id,
+            "job_title": (
+                getattr(record.goal, "target_role", None)
+                or "Career plan"
+            ),
+            "score": safe_number(record.readiness_score),
+            "created_at": iso(record.created_at),
+        }
+        for record in recent_plans
+    ])
+
+    recent_activity.sort(
+        key=lambda item: item["created_at"] or "",
+        reverse=True,
+    )
+
+    # Build a directory of ALL users, including users who have not used AI yet.
+    # This is intentionally user-centric because the Admin page lets an admin
+    # select a user and inspect their complete AI history.
+    users = []
+
+    for platform_user in User.objects.order_by("username", "id"):
+        user_matches = JobMatchAnalysis.objects.filter(user=platform_user)
+        user_plans = CareerCopilotPlan.objects.filter(user=platform_user)
+        latest_match = user_matches.order_by("-created_at").first()
+        latest_plan = user_plans.order_by("-created_at").first()
+
+        latest_dates = [
+            value for value in [
+                latest_match.created_at if latest_match else None,
+                latest_plan.created_at if latest_plan else None,
+            ]
+            if value
+        ]
+
+        latest_activity = max(latest_dates) if latest_dates else None
+
+        user_match_avg = user_matches.aggregate(
+            value=models.Avg("overall_score")
+        )["value"]
+
+        user_readiness_avg = user_plans.aggregate(
+            value=models.Avg("readiness_score")
+        )["value"]
+
+        latest_goal = (
+            CareerGoal.objects
+            .filter(user=platform_user)
+            .order_by("-updated_at", "-created_at")
+            .first()
+        )
+
+        users.append({
+            "id": platform_user.id,
+            "name": display_name(platform_user),
+            "username": getattr(platform_user, "username", ""),
+            "email": getattr(platform_user, "email", ""),
+            "is_active": platform_user.is_active,
+            "is_staff": platform_user.is_staff,
+            "job_matches": user_matches.count(),
+            "copilot_plans": user_plans.count(),
+            "average_match": safe_number(user_match_avg),
+            "average_readiness": safe_number(user_readiness_avg),
+            "target_role": (
+                latest_goal.target_role if latest_goal else ""
+            ),
+            "last_ai_activity": iso(latest_activity),
+        })
+
+    return Response({
+        "overview": {
+            "total_users": User.objects.count(),
+            "ai_users": len(ai_user_ids),
+            "job_matches": total_matches,
+            "career_copilot_plans": total_copilot_plans,
+            "career_insights_users": len(match_user_ids),
+            "copilot_users": len(copilot_user_ids),
+        },
+        "match_performance": {
+            "average_score": safe_number(match_aggregate["average_score"]),
+            "best_score": safe_number(match_aggregate["best_score"]),
+            "distribution": distribution,
+            "component_averages": {
+                "skills": safe_number(component_aggregate["skills"]),
+                "experience": safe_number(component_aggregate["experience"]),
+                "projects": safe_number(component_aggregate["projects"]),
+                "education": safe_number(component_aggregate["education"]),
+                "keywords": safe_number(component_aggregate["keywords"]),
+            },
+        },
+        "copilot_performance": {
+            "average_readiness": safe_number(
+                copilot_aggregate["average_readiness"]
+            ),
+            "best_readiness": safe_number(
+                copilot_aggregate["best_readiness"]
+            ),
+        },
+        "top_roles": top_roles,
+        "top_target_roles": top_target_roles,
+        "top_skill_gaps": top_skill_gaps,
+        "top_strong_skills": top_strong_skills,
+        "recent_activity": recent_activity[:12],
+        "users": users,
+    })
+
 
 # ============================================================
 # ADMIN DASHBOARD

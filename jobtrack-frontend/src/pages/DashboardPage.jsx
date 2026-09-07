@@ -13,6 +13,10 @@ import {
   ChevronRight,
   CircleDot,
   Trophy,
+  BrainCircuit,
+  BarChart3,
+  AlertTriangle,
+  ArrowDownToLine,
 } from "lucide-react";
 import client from "../api/client";
 
@@ -49,6 +53,17 @@ function DashboardPage() {
 
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [copilotGoal, setCopilotGoal] = useState(null);
+  const [copilotPlan, setCopilotPlan] = useState(null);
+  const [copilotRole, setCopilotRole] = useState("");
+  const [copilotDays, setCopilotDays] = useState(90);
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState("");
+  const [showClearPlanConfirm, setShowClearPlanConfirm] = useState(false);
+
+  const [careerInsights, setCareerInsights] = useState(null);
+  const [insightsLoading, setInsightsLoading] = useState(true);
+  const [insightsError, setInsightsError] = useState("");
 
   const loadApplications = () => {
     setLoading(true);
@@ -71,8 +86,43 @@ function DashboardPage() {
       });
   };
 
+  const loadCopilot = async () => {
+    try {
+      const response = await client.get("/career/copilot/");
+      const data = response.data || {};
+      setCopilotGoal(data.goal || null);
+      setCopilotPlan(data.plan || null);
+      if (data.goal?.target_role) {
+        setCopilotRole(data.goal.target_role);
+      }
+    } catch (err) {
+      console.error("Could not load Career Copilot:", err);
+    }
+  };
+
+  const loadCareerInsights = async () => {
+    try {
+      setInsightsLoading(true);
+      setInsightsError("");
+
+      const response = await client.get("/jobs/ai-insights/");
+      setCareerInsights(response.data || null);
+    } catch (err) {
+      console.error("Could not load AI Career Insights:", err);
+      setCareerInsights(null);
+      setInsightsError(
+        err?.response?.data?.detail ||
+          "Could not load your AI Career Insights."
+      );
+    } finally {
+      setInsightsLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadApplications();
+    loadCopilot();
+    loadCareerInsights();
   }, []);
 
   const stats = useMemo(() => {
@@ -140,6 +190,57 @@ function DashboardPage() {
       .toUpperCase();
   };
 
+  const generateCopilot = async (e) => {
+    e.preventDefault();
+
+    if (!copilotRole.trim()) {
+      setCopilotError("Enter a target role first.");
+      return;
+    }
+
+    setCopilotLoading(true);
+    setCopilotError("");
+
+    try {
+      const response = await client.post("/career/copilot/", {
+        target_role: copilotRole.trim(),
+        days: Number(copilotDays),
+      });
+
+      setCopilotGoal(response.data?.goal || null);
+      setCopilotPlan(response.data?.plan || null);
+    } catch (err) {
+      setCopilotError(
+        err?.response?.data?.detail ||
+          "Could not generate your Career Copilot plan."
+      );
+    } finally {
+      setCopilotLoading(false);
+    }
+  };
+
+  const downloadCopilotPlan = () => {
+    if (!copilotPlan) return;
+
+    const previousTitle = document.title;
+    document.title = `JobTrack Career Plan - ${
+      copilotGoal?.target_role || "Career Plan"
+    }`;
+
+    window.print();
+
+    window.setTimeout(() => {
+      document.title = previousTitle;
+    }, 500);
+  };
+
+  const clearCopilotPlan = () => {
+    setCopilotPlan(null);
+    setCopilotGoal(null);
+    setCopilotError("");
+    setShowClearPlanConfirm(false);
+  };
+
   const getStatus = (status) => {
     return (
       STATUS_CONFIG[status] || {
@@ -166,7 +267,78 @@ function DashboardPage() {
   };
 
   return (
-    <div className="min-h-full bg-[#f2f8f5] text-[#07152d]">
+    <>
+      <style>{`
+        .jobtrack-plan-print-document {
+          display: none;
+        }
+
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 14mm;
+          }
+
+          html,
+          body {
+            background: white !important;
+          }
+
+          body * {
+            visibility: hidden !important;
+          }
+
+          .jobtrack-plan-print-document,
+          .jobtrack-plan-print-document * {
+            visibility: visible !important;
+          }
+
+          .jobtrack-plan-print-document {
+            display: block !important;
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+            color: #111827 !important;
+            font-family: Arial, Helvetica, sans-serif !important;
+          }
+
+          .jobtrack-plan-print-page {
+            width: 100% !important;
+            max-width: 182mm !important;
+            margin: 0 auto !important;
+            padding: 0 !important;
+            background: white !important;
+          }
+
+          .jobtrack-plan-print-page h1,
+          .jobtrack-plan-print-page h2,
+          .jobtrack-plan-print-page h3,
+          .jobtrack-plan-print-page p,
+          .jobtrack-plan-print-page ul {
+            margin-top: 0 !important;
+          }
+
+          .jobtrack-plan-print-page .print-avoid-break {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          .jobtrack-plan-print-page .print-section {
+            margin-top: 18px !important;
+          }
+
+          .jobtrack-plan-print-page .print-week {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
+
+      <div className="min-h-full bg-[#f2f8f5] text-[#07152d]">
       {/* =========================================================
           PAGE BACKGROUND
       ========================================================== */}
@@ -334,6 +506,574 @@ function DashboardPage() {
               </p>
             </div>
           </section>
+
+          {/* ===================================================
+              AI CAREER INSIGHTS
+          ====================================================== */}
+
+          <section className="mt-7 overflow-hidden rounded-[30px] border border-emerald-100 bg-white shadow-[0_18px_60px_rgba(16,65,48,0.06)]">
+            <div className="border-b border-emerald-100 bg-gradient-to-br from-[#f4fffa] via-white to-[#e8fbf2] p-6 sm:p-8 lg:p-9">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                    <BrainCircuit size={22} />
+                  </div>
+
+                  <div>
+                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700 shadow-sm">
+                      <Sparkles size={12} />
+                      AI Career Insights
+                    </div>
+
+                    <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#07152d] sm:text-4xl">
+                      Understand your job-market fit.
+                    </h2>
+
+                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
+                      JobTrack analyzes your AI Job Match history to show where
+                      you fit best, what you already do well and which skills
+                      keep appearing as gaps.
+                    </p>
+                  </div>
+                </div>
+
+                {careerInsights && (
+                  <div className="flex shrink-0 items-center gap-3">
+                    <div className="rounded-2xl border border-emerald-100 bg-white px-5 py-4 text-center shadow-sm">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                        Average match
+                      </p>
+                      <p className="mt-1 text-3xl font-black text-emerald-600">
+                        {careerInsights.average_score ?? 0}%
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-center shadow-sm">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                        Jobs analyzed
+                      </p>
+                      <p className="mt-1 text-3xl font-black text-[#07152d]">
+                        {careerInsights.total_analyses ?? 0}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {insightsLoading ? (
+              <div className="grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4 sm:p-8 lg:p-9">
+                {[1, 2, 3, 4].map((item) => (
+                  <div
+                    key={item}
+                    className="h-28 animate-pulse rounded-2xl bg-slate-50"
+                  />
+                ))}
+              </div>
+            ) : insightsError ? (
+              <div className="p-6 sm:p-8 lg:p-9">
+                <div className="flex items-start gap-4 rounded-2xl border border-rose-100 bg-rose-50 p-5">
+                  <AlertTriangle className="mt-0.5 shrink-0 text-rose-500" size={20} />
+                  <div>
+                    <p className="text-sm font-semibold text-rose-800">
+                      Insights are unavailable right now
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-rose-600">
+                      {insightsError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={loadCareerInsights}
+                      className="mt-4 rounded-full bg-[#07152d] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#10223e]"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : !careerInsights || careerInsights.total_analyses === 0 ? (
+              <div className="p-6 sm:p-8 lg:p-9">
+                <div className="rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 px-6 py-10 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm">
+                    <BarChart3 size={21} />
+                  </div>
+
+                  <h3 className="mt-4 text-lg font-semibold text-[#07152d]">
+                    Your career pattern will appear here
+                  </h3>
+
+                  <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
+                    Analyze a few jobs with AI Job Match and JobTrack will turn
+                    those results into personalized career insights.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate("/discovery")}
+                    className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#07152d] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#10223e]"
+                  >
+                    Analyze jobs
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-6 sm:p-8 lg:p-9">
+                {/* Top-level insight cards */}
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <InsightMetric
+                    label="Best match"
+                    value={`${careerInsights.best_score ?? 0}%`}
+                    description="Your strongest analyzed opportunity"
+                    icon={<Trophy size={18} />}
+                    iconClass="bg-amber-50 text-amber-600"
+                  />
+
+                  <InsightMetric
+                    label="Strong matches"
+                    value={careerInsights.score_distribution?.strong ?? 0}
+                    description="80%+ match score"
+                    icon={<CheckCircle2 size={18} />}
+                    iconClass="bg-emerald-50 text-emerald-600"
+                  />
+
+                  <InsightMetric
+                    label="Consider"
+                    value={careerInsights.score_distribution?.consider ?? 0}
+                    description="50–64% match score"
+                    icon={<Target size={18} />}
+                    iconClass="bg-violet-50 text-violet-600"
+                  />
+
+                  <InsightMetric
+                    label="Low matches"
+                    value={careerInsights.score_distribution?.low ?? 0}
+                    description="Below 50% match score"
+                    icon={<AlertTriangle size={18} />}
+                    iconClass="bg-rose-50 text-rose-500"
+                  />
+                </div>
+
+                <div className="mt-7 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+                  {/* Best-fit roles */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-600">
+                          Best-fit roles
+                        </p>
+                        <h3 className="mt-1 text-xl font-semibold tracking-tight text-[#07152d]">
+                          Where you fit best
+                        </h3>
+                      </div>
+                      <BarChart3 size={18} className="text-slate-300" />
+                    </div>
+
+                    <div className="mt-5 space-y-3">
+                      {(careerInsights.best_fit_roles || []).slice(0, 5).map((role, index) => (
+                        <div
+                          key={`${role.role}-${index}`}
+                          className="rounded-xl border border-slate-100 bg-slate-50/70 p-4"
+                        >
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-[#07152d]">
+                                {role.role || "Role"}
+                              </p>
+                              <p className="mt-1 text-[11px] text-slate-400">
+                                {role.analyses || 0} analysis
+                                {(role.analyses || 0) === 1 ? "" : "es"}
+                                {role.companies?.length
+                                  ? ` • ${role.companies.slice(0, 2).join(", ")}`
+                                  : ""}
+                              </p>
+                            </div>
+
+                            <div className="shrink-0 text-right">
+                              <p className="text-lg font-black text-emerald-600">
+                                {role.average_score ?? 0}%
+                              </p>
+                              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                                avg match
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400"
+                              style={{
+                                width: `${Math.min(
+                                  Math.max(Number(role.average_score || 0), 0),
+                                  100
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+
+                      {(careerInsights.best_fit_roles || []).length === 0 && (
+                        <p className="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">
+                          Analyze more jobs to identify your strongest role patterns.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Strengths + gaps */}
+                  <div className="space-y-6">
+                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700">
+                        Strongest skills
+                      </p>
+                      <h3 className="mt-1 text-xl font-semibold tracking-tight text-[#07152d]">
+                        Skills showing up in your wins
+                      </h3>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {(careerInsights.strongest_skills || []).slice(0, 8).map((item, index) => (
+                          <span
+                            key={`${item.skill}-${index}`}
+                            className="rounded-full border border-emerald-200 bg-white px-3 py-2 text-[11px] font-semibold text-emerald-700"
+                          >
+                            {item.skill}
+                            <span className="ml-1 text-emerald-400">
+                              ×{item.count}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-5">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-700">
+                        Recurring skill gaps
+                      </p>
+                      <h3 className="mt-1 text-xl font-semibold tracking-tight text-[#07152d]">
+                        What to strengthen next
+                      </h3>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {(careerInsights.recurring_skill_gaps || []).slice(0, 8).map((item, index) => (
+                          <span
+                            key={`${item.skill}-${index}`}
+                            className="rounded-full border border-amber-200 bg-white px-3 py-2 text-[11px] font-semibold text-amber-700"
+                          >
+                            {item.skill}
+                            <span className="ml-1 text-amber-400">
+                              ×{item.count}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Component averages */}
+                <div className="mt-7 rounded-2xl border border-slate-200 bg-slate-50/60 p-5 sm:p-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                        Match breakdown
+                      </p>
+                      <h3 className="mt-1 text-xl font-semibold tracking-tight text-[#07152d]">
+                        What drives your score
+                      </h3>
+                    </div>
+                    <span className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-slate-500 shadow-sm">
+                      Across analyzed jobs
+                    </span>
+                  </div>
+
+                  <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    {[
+                      ["Skills", careerInsights.component_averages?.skills],
+                      ["Experience", careerInsights.component_averages?.experience],
+                      ["Projects", careerInsights.component_averages?.projects],
+                      ["Education", careerInsights.component_averages?.education],
+                      ["Keywords", careerInsights.component_averages?.keywords],
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-xl border border-white bg-white p-4">
+                        <div className="flex items-end justify-between gap-2">
+                          <p className="text-xs font-semibold text-slate-600">{label}</p>
+                          <p className="text-lg font-black text-[#07152d]">
+                            {value ?? 0}%
+                          </p>
+                        </div>
+                        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400"
+                            style={{
+                              width: `${Math.min(
+                                Math.max(Number(value || 0), 0),
+                                100
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Recommendation */}
+                {careerInsights.recommendation && (
+                  <div className="mt-7 rounded-2xl border border-[#dce8ff] bg-[#f6f9ff] p-5 sm:p-6">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-[#315ea8] shadow-sm">
+                        <Sparkles size={18} />
+                      </div>
+
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#315ea8]">
+                          JobTrack recommendation
+                        </p>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">
+                          {careerInsights.recommendation}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Recent AI matches */}
+                {(careerInsights.recent_matches || []).length > 0 && (
+                  <div className="mt-7 border-t border-slate-100 pt-7">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                          Recent AI matches
+                        </p>
+                        <h3 className="mt-1 text-xl font-semibold tracking-tight text-[#07152d]">
+                          Your latest signals
+                        </h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => navigate("/discovery")}
+                        className="hidden items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-emerald-600 transition hover:text-emerald-700 sm:flex"
+                      >
+                        Analyze more
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+
+                    <div className="mt-4 grid gap-3 md:grid-cols-2">
+                      {careerInsights.recent_matches.slice(0, 6).map((match) => (
+                        <div
+                          key={match.id}
+                          className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-[#07152d]">
+                              {match.job_title || "Job match"}
+                            </p>
+                            <p className="mt-1 truncate text-[11px] text-slate-400">
+                              {match.company || "Unknown company"}
+                            </p>
+                          </div>
+
+                          <div className="shrink-0 text-right">
+                            <p className="text-lg font-black text-emerald-600">
+                              {match.score ?? 0}%
+                            </p>
+                            <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                              {String(match.recommendation || "")
+                                .replaceAll("_", " ")}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigate("/discovery")}
+                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 py-3 text-xs font-bold uppercase tracking-[0.14em] text-slate-600 sm:hidden"
+                    >
+                      Analyze more jobs
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* ===================================================
+              AI CAREER COPILOT
+          ====================================================== */}
+
+          <section className="jobtrack-print-plan mt-7 overflow-hidden rounded-[30px] border border-violet-100 bg-white shadow-[0_18px_60px_rgba(49,46,129,0.06)]">
+            <div className="bg-gradient-to-br from-[#111827] via-[#18233b] to-[#24304b] p-6 text-white sm:p-8 lg:p-9">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-violet-200">
+                    <Sparkles size={12} />
+                    AI Career Copilot
+                  </div>
+                  <h2 className="mt-4 text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">
+                    Know what to do next.
+                  </h2>
+                  <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
+                    Set a target role and JobTrack will use your resume,
+                    applications, interests and AI Job Match history to build
+                    a practical career strategy.
+                  </p>
+                </div>
+
+                {copilotPlan && (
+                  <div className="shrink-0 rounded-2xl border border-white/10 bg-white/10 px-5 py-4 text-center">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                      Current readiness
+                    </p>
+                    <p className="mt-1 text-4xl font-black text-emerald-300">
+                      {copilotPlan.readiness_score}%
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={generateCopilot} className="mt-7 grid gap-3 md:grid-cols-[1fr_150px_auto]">
+                <input
+                  value={copilotRole}
+                  onChange={(e) => setCopilotRole(e.target.value)}
+                  placeholder="e.g. Backend Developer"
+                  className="h-11 rounded-xl border border-white/10 bg-white px-4 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                />
+                <select
+                  value={copilotDays}
+                  onChange={(e) => setCopilotDays(e.target.value)}
+                  className="h-11 rounded-xl border border-white/10 bg-white px-4 text-sm text-slate-900 outline-none"
+                >
+                  <option value={30}>30 days</option>
+                  <option value={60}>60 days</option>
+                  <option value={90}>90 days</option>
+                  <option value={180}>180 days</option>
+                  <option value={365}>1 year</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={copilotLoading}
+                  className="h-11 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-white hover:bg-emerald-400 disabled:opacity-50"
+                >
+                  {copilotLoading ? "Building plan..." : "Build my plan"}
+                </button>
+              </form>
+
+              {copilotError && (
+                <div className="mt-3 rounded-xl border border-rose-300/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+                  {copilotError}
+                </div>
+              )}
+            </div>
+
+            {copilotPlan && (
+              <div className="p-6 sm:p-8 lg:p-9">
+                <div className="grid gap-5 lg:grid-cols-[1fr_0.9fr]">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-violet-600">
+                      Your strategy
+                    </p>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <h3 className="mt-1 text-2xl font-semibold tracking-tight text-[#07152d]">
+                        {copilotGoal?.target_role || "Career goal"}
+                      </h3>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={downloadCopilotPlan}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                          title="Open the print dialog to save this plan as a PDF"
+                        >
+                          <ArrowDownToLine size={14} />
+                          Download plan
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowClearPlanConfirm(true)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-rose-100 bg-white px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-rose-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-sm leading-6 text-slate-500">
+                      {copilotPlan.summary}
+                    </p>
+
+                    <div className="mt-6">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                        Top skill gaps
+                      </p>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {(copilotPlan.skill_gaps || []).slice(0, 6).map((gap, index) => (
+                          <div key={index} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-bold text-slate-800">{gap.skill || gap}</p>
+                              {gap.priority && (
+                                <span className="text-[9px] font-bold uppercase text-violet-600">
+                                  {gap.priority}
+                                </span>
+                              )}
+                            </div>
+                            {gap.why && <p className="mt-1 text-[10px] leading-4 text-slate-500">{gap.why}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700">
+                      Recommended roles
+                    </p>
+                    <div className="mt-3 space-y-2">
+                      {(copilotPlan.recommended_roles || []).slice(0, 5).map((role, index) => (
+                        <div key={index} className="rounded-xl border border-white bg-white p-3">
+                          <p className="text-xs font-bold text-slate-800">
+                            {role.role || role}
+                          </p>
+                          {role.reason && <p className="mt-1 text-[10px] leading-4 text-slate-500">{role.reason}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 border-t border-slate-100 pt-6">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                    Roadmap
+                  </p>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                    {(copilotPlan.weekly_plan || []).slice(0, 6).map((week, index) => (
+                      <div key={index} className="rounded-xl border border-slate-200 bg-white p-4">
+                        <p className="text-xs font-bold text-slate-900">
+                          Week {week.week || index + 1}
+                        </p>
+                        <p className="mt-1 text-[11px] font-semibold text-emerald-600">
+                          {week.focus || "Career progress"}
+                        </p>
+                        <ul className="mt-2 space-y-1.5">
+                          {(week.actions || []).slice(0, 4).map((action, actionIndex) => (
+                            <li key={actionIndex} className="text-[10px] leading-4 text-slate-500">
+                              • {action}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
 
           {/* =====================================================
               STAT CARDS
@@ -748,8 +1488,246 @@ function DashboardPage() {
               </button>
             </div>
           </section>
+
+          {showClearPlanConfirm && (
+            <div
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-[#07152d]/50 p-4 backdrop-blur-sm"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="clear-plan-title"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) {
+                  setShowClearPlanConfirm(false);
+                }
+              }}
+            >
+              <div className="w-full max-w-md rounded-[26px] border border-white bg-white p-6 shadow-[0_30px_90px_rgba(7,21,45,0.22)]">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-500">
+                    <AlertTriangle size={20} />
+                  </div>
+
+                  <div>
+                    <h3
+                      id="clear-plan-title"
+                      className="text-lg font-semibold text-[#07152d]"
+                    >
+                      Clear this Career Copilot plan?
+                    </h3>
+
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                      This hides the current plan from the Dashboard so you can
+                      build a fresh one. Your saved Copilot data is not
+                      permanently deleted by this button.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowClearPlanConfirm(false)}
+                    className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                  >
+                    Keep my plan
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={clearCopilotPlan}
+                    className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600"
+                  >
+                    Yes, clear plan
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+    </div>
+
+        {copilotPlan && (
+          <div className="jobtrack-plan-print-document" aria-hidden="true">
+            <div className="jobtrack-plan-print-page">
+              <div style={{ borderBottom: "2px solid #0f766e", paddingBottom: "14px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px" }}>
+                  <div>
+                    <p style={{ margin: 0, fontSize: "10px", fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase", color: "#0f766e" }}>
+                      JOBTRACK • AI CAREER COPILOT
+                    </p>
+                    <h1 style={{ margin: "8px 0 4px", fontFamily: "Georgia, serif", fontSize: "28px", lineHeight: 1.15, color: "#0f172a" }}>
+                      Career Action Plan
+                    </h1>
+                    <p style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#334155" }}>
+                      {copilotGoal?.target_role || "Career goal"}
+                    </p>
+                  </div>
+
+                  <div style={{ minWidth: "105px", textAlign: "center", border: "1px solid #cbd5e1", borderRadius: "10px", padding: "10px 12px" }}>
+                    <p style={{ margin: 0, fontSize: "8px", fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "#64748b" }}>
+                      Readiness
+                    </p>
+                    <p style={{ margin: "4px 0 0", fontSize: "25px", fontWeight: 800, color: "#059669" }}>
+                      {copilotPlan.readiness_score ?? 0}%
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="print-section print-avoid-break">
+                <p style={{ margin: 0, fontSize: "9px", fontWeight: 700, letterSpacing: "1.6px", textTransform: "uppercase", color: "#64748b" }}>
+                  Your strategy
+                </p>
+                <p style={{ margin: "7px 0 0", fontSize: "12px", lineHeight: 1.65, color: "#475569" }}>
+                  {copilotPlan.summary}
+                </p>
+              </div>
+
+              {(copilotPlan.skill_gaps || []).length > 0 && (
+                <div className="print-section">
+                  <h2 style={{ margin: 0, fontSize: "14px", color: "#0f172a" }}>
+                    Priority skill gaps
+                  </h2>
+
+                  <div style={{ marginTop: "9px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "7px" }}>
+                    {(copilotPlan.skill_gaps || []).slice(0, 8).map((gap, index) => (
+                      <div
+                        key={`print-gap-${index}`}
+                        className="print-avoid-break"
+                        style={{ border: "1px solid #e2e8f0", borderRadius: "7px", padding: "9px 10px" }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                          <p style={{ margin: 0, fontSize: "10px", fontWeight: 700, color: "#1e293b" }}>
+                            {gap.skill || gap}
+                          </p>
+                          {gap.priority && (
+                            <span style={{ fontSize: "7px", fontWeight: 700, textTransform: "uppercase", color: "#7c3aed" }}>
+                              {gap.priority}
+                            </span>
+                          )}
+                        </div>
+                        {gap.why && (
+                          <p style={{ margin: "4px 0 0", fontSize: "8.5px", lineHeight: 1.45, color: "#64748b" }}>
+                            {gap.why}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(copilotPlan.recommended_roles || []).length > 0 && (
+                <div className="print-section print-avoid-break">
+                  <h2 style={{ margin: 0, fontSize: "14px", color: "#0f172a" }}>
+                    Recommended roles
+                  </h2>
+
+                  <div style={{ marginTop: "9px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "7px" }}>
+                    {(copilotPlan.recommended_roles || []).slice(0, 6).map((role, index) => (
+                      <div
+                        key={`print-role-${index}`}
+                        style={{ borderLeft: "3px solid #10b981", padding: "7px 9px", background: "#f8fafc" }}
+                      >
+                        <p style={{ margin: 0, fontSize: "10px", fontWeight: 700, color: "#1e293b" }}>
+                          {role.role || role}
+                        </p>
+                        {role.reason && (
+                          <p style={{ margin: "4px 0 0", fontSize: "8.5px", lineHeight: 1.45, color: "#64748b" }}>
+                            {role.reason}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(copilotPlan.weekly_plan || []).length > 0 && (
+                <div className="print-section">
+                  <h2 style={{ margin: 0, fontSize: "14px", color: "#0f172a" }}>
+                    Roadmap
+                  </h2>
+
+                  <div style={{ marginTop: "9px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                    {(copilotPlan.weekly_plan || []).map((week, index) => (
+                      <div
+                        key={`print-week-${index}`}
+                        className="print-week"
+                        style={{ border: "1px solid #e2e8f0", borderRadius: "7px", padding: "9px 10px" }}
+                      >
+                        <p style={{ margin: 0, fontSize: "10px", fontWeight: 700, color: "#0f172a" }}>
+                          Week {week.week || index + 1}
+                        </p>
+
+                        <p style={{ margin: "4px 0 0", fontSize: "9px", fontWeight: 700, color: "#059669" }}>
+                          {week.focus || "Career progress"}
+                        </p>
+
+                        {(week.actions || []).length > 0 && (
+                          <ul style={{ margin: "5px 0 0", paddingLeft: "14px" }}>
+                            {(week.actions || []).map((action, actionIndex) => (
+                              <li
+                                key={`print-action-${index}-${actionIndex}`}
+                                style={{ marginBottom: "2px", fontSize: "8.5px", lineHeight: 1.4, color: "#64748b" }}
+                              >
+                                {action}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ marginTop: "18px", paddingTop: "8px", borderTop: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", fontSize: "7.5px", color: "#94a3b8" }}>
+                <span>Generated by JobTrack AI Career Copilot</span>
+                <span>{new Date().toLocaleDateString()}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+    </>
+  );
+}
+
+/* =============================================================
+   AI INSIGHTS METRIC
+============================================================= */
+
+function InsightMetric({
+  label,
+  value,
+  description,
+  icon,
+  iconClass,
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-4">
+        <div
+          className={`flex h-10 w-10 items-center justify-center rounded-xl ${iconClass}`}
+        >
+          {icon}
+        </div>
+        <BarChart3 size={14} className="text-slate-200" />
+      </div>
+
+      <p className="mt-5 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">
+        {label}
+      </p>
+
+      <p className="mt-1 text-3xl font-semibold tracking-[-0.04em] text-[#07152d]">
+        {value}
+      </p>
+
+      <p className="mt-2 text-xs leading-5 text-slate-400">
+        {description}
+      </p>
     </div>
   );
 }

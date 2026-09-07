@@ -47,6 +47,7 @@ import AdminSubscriptions from "./pages/AdminSubscriptions";
 import AdminPayments from "./pages/AdminPayments";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import AdminSettings from "./pages/AdminSettings";
+import AdminAIAnalytics from "./pages/AdminAIAnalytics";
 
 import "./App.css";
 
@@ -123,6 +124,10 @@ function AdminRoute({ user, page = "dashboard" }) {
 
   if (page === "settings") {
     return <AdminSettings />;
+  }
+
+  if (page === "ai-analytics") {
+    return <AdminAIAnalytics />;
   }
 
   // ------------------------------------------------------------
@@ -624,6 +629,16 @@ function AuthenticatedApp({
               <AdminRoute
                 user={user}
                 page="settings"
+              />
+            }
+          />
+
+          <Route
+            path="/admin/ai-analytics"
+            element={
+              <AdminRoute
+                user={user}
+                page="ai-analytics"
               />
             }
           />

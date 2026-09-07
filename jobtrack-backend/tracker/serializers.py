@@ -14,6 +14,9 @@ from .models import (
     RejectionHistory,
     Resume,
     ATSAnalysis,
+    JobMatchAnalysis,
+    CareerGoal,
+    CareerCopilotPlan,
     SavedJob,
     Touchpoint,
     UserProfile,
@@ -431,6 +434,82 @@ class ATSAnalysisSerializer(serializers.ModelSerializer):
             "id",
             "created_at",
         ]
+
+
+
+# ============================================================
+# AI JOB MATCH
+# ============================================================
+
+class JobMatchAnalysisSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = JobMatchAnalysis
+        fields = [
+            "id",
+            "resume",
+            "application",
+            "job_title",
+            "company",
+            "job_description",
+            "job_url",
+            "location",
+            "overall_score",
+            "skills_score",
+            "experience_score",
+            "projects_score",
+            "education_score",
+            "keyword_score",
+            "matched_skills",
+            "missing_skills",
+            "important_requirements",
+            "strengths",
+            "concerns",
+            "recommendation",
+            "recommendation_reason",
+            "score_explanation",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
+# ============================================================
+# AI CAREER COPILOT
+# ============================================================
+
+class CareerGoalSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = CareerGoal
+        fields = [
+            "id",
+            "target_role",
+            "target_date",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class CareerCopilotPlanSerializer(serializers.ModelSerializer):
+
+    goal = CareerGoalSerializer(read_only=True)
+
+    class Meta:
+        model = CareerCopilotPlan
+        fields = [
+            "id",
+            "goal",
+            "readiness_score",
+            "summary",
+            "skill_gaps",
+            "recommended_roles",
+            "weekly_plan",
+            "interview_plan",
+            "follow_up_recommendations",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
 
 
 # ============================================================

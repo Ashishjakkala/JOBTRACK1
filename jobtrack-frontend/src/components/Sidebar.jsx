@@ -111,6 +111,11 @@ const ADMIN_NAV_ITEMS = [
     label: "Analytics",
     icon: BarChart3,
   },
+  {
+    to: "/admin/ai-analytics",
+    label: "AI Analytics",
+    icon: Brain,
+  },
 ];
 
 

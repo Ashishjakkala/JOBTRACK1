@@ -21,6 +21,7 @@ import {
   Settings,
   FileText,
   ChevronRight,
+  BrainCircuit,
 } from "lucide-react";
 
 import client from "../api/client";
@@ -1265,6 +1266,25 @@ function AdminDashboard() {
 
               <span>
                 Analytics
+              </span>
+
+            </button>
+
+
+            {/* AI ANALYTICS */}
+
+            <button
+              type="button"
+              className="admin-dashboard-action purple"
+              onClick={() =>
+                goTo("/admin/ai-analytics")
+              }
+            >
+
+              <BrainCircuit size={23} />
+
+              <span>
+                AI Analytics
               </span>
 
             </button>

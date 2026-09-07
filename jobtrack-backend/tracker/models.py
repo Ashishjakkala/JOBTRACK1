@@ -764,6 +764,170 @@ class Resume(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.title}"
 
+
+# ============================================================
+# AI JOB MATCH ANALYSIS
+# ============================================================
+
+class JobMatchAnalysis(models.Model):
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="job_match_analyses",
+    )
+
+    resume = models.ForeignKey(
+        "Resume",
+        on_delete=models.CASCADE,
+        related_name="job_match_analyses",
+    )
+
+    application = models.ForeignKey(
+        Application,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="job_match_analyses",
+    )
+
+    job_title = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    company = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    job_description = models.TextField()
+
+    job_url = models.URLField(
+        max_length=1000,
+        blank=True,
+        default="",
+    )
+
+    location = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    overall_score = models.PositiveIntegerField(default=0)
+    skills_score = models.PositiveIntegerField(default=0)
+    experience_score = models.PositiveIntegerField(default=0)
+    projects_score = models.PositiveIntegerField(default=0)
+    education_score = models.PositiveIntegerField(default=0)
+    keyword_score = models.PositiveIntegerField(default=0)
+
+    matched_skills = models.JSONField(default=list, blank=True)
+    missing_skills = models.JSONField(default=list, blank=True)
+    important_requirements = models.JSONField(default=list, blank=True)
+    strengths = models.JSONField(default=list, blank=True)
+    concerns = models.JSONField(default=list, blank=True)
+
+    recommendation = models.CharField(
+        max_length=40,
+        blank=True,
+        default="",
+    )
+
+    recommendation_reason = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    score_explanation = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"{self.user.username} - "
+            f"{self.job_title} - "
+            f"{self.overall_score}%"
+        )
+
+
+# ============================================================
+# AI CAREER GOAL
+# ============================================================
+
+class CareerGoal(models.Model):
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="career_goal",
+    )
+
+    target_role = models.CharField(
+        max_length=255,
+    )
+
+    target_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.target_role}"
+
+
+# ============================================================
+# AI CAREER COPILOT PLAN
+# ============================================================
+
+class CareerCopilotPlan(models.Model):
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="career_copilot_plans",
+    )
+
+    goal = models.ForeignKey(
+        CareerGoal,
+        on_delete=models.CASCADE,
+        related_name="plans",
+    )
+
+    readiness_score = models.PositiveIntegerField(default=0)
+
+    summary = models.TextField(blank=True, default="")
+
+    skill_gaps = models.JSONField(default=list, blank=True)
+    recommended_roles = models.JSONField(default=list, blank=True)
+    weekly_plan = models.JSONField(default=list, blank=True)
+    interview_plan = models.JSONField(default=list, blank=True)
+    follow_up_recommendations = models.JSONField(default=list, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"{self.user.username} - "
+            f"{self.goal.target_role} - "
+            f"{self.readiness_score}%"
+        )
+
+
 # ============================================================
 # PLATFORM SETTINGS
 # ============================================================

@@ -43,6 +43,12 @@ function DiscoveryPage({ onTracked }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [totalAvailable, setTotalAvailable] = useState(0);
+  const [selectedMatchJob, setSelectedMatchJob] = useState(null);
+  const [matchResumes, setMatchResumes] = useState([]);
+  const [selectedMatchResumeId, setSelectedMatchResumeId] = useState("");
+  const [matchResult, setMatchResult] = useState(null);
+  const [matchLoading, setMatchLoading] = useState(false);
+  const [matchError, setMatchError] = useState("");
 
   // ============================================================
   // INTEREST ONBOARDING
@@ -673,6 +679,69 @@ function DiscoveryPage({ onTracked }) {
     return trackedJobs.includes(id);
   };
 
+  const openJobMatch = async (job) => {
+    setSelectedMatchJob(job);
+    setMatchResult(null);
+    setMatchError("");
+    setMatchLoading(false);
+
+    try {
+      const response = await client.get("/resumes/");
+      const items = Array.isArray(response.data)
+        ? response.data
+        : response.data?.results || [];
+
+      setMatchResumes(items);
+      if (items.length) {
+        setSelectedMatchResumeId(String(items[0].id));
+      } else {
+        setMatchError("Create or import a resume before using AI Job Match.");
+      }
+    } catch {
+      setMatchResumes([]);
+      setMatchError("Could not load your saved resumes.");
+    }
+  };
+
+  const runJobMatch = async () => {
+    if (!selectedMatchJob || !selectedMatchResumeId) return;
+
+    if (String(selectedMatchJob.description || "").trim().length < 80) {
+      setMatchError("This job does not contain enough description text to analyze.");
+      return;
+    }
+
+    setMatchLoading(true);
+    setMatchError("");
+
+    try {
+      const response = await client.post("/jobs/ai-match/", {
+        resume_id: Number(selectedMatchResumeId),
+        job_title: selectedMatchJob.title || "",
+        company: selectedMatchJob.company || "",
+        job_description: selectedMatchJob.description || "",
+        job_url: selectedMatchJob.url || "",
+        location: selectedMatchJob.location || "",
+      });
+
+      setMatchResult(response.data);
+    } catch (err) {
+      setMatchError(
+        err?.response?.data?.detail ||
+          "AI Job Match failed. Please try again."
+      );
+    } finally {
+      setMatchLoading(false);
+    }
+  };
+
+  const closeJobMatch = () => {
+    if (matchLoading) return;
+    setSelectedMatchJob(null);
+    setMatchResult(null);
+    setMatchError("");
+  };
+
   return (
     <>
       {showInterestPopup && (
@@ -690,6 +759,206 @@ function DiscoveryPage({ onTracked }) {
           onSave={saveInterestPreferences}
           onSkip={skipInterestOnboarding}
         />
+      )}
+
+      {/* ============================================================
+          AI JOB MATCH MODAL
+      ============================================================ */}
+      {selectedMatchJob && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-[28px] border border-white/20 bg-white shadow-2xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-6 py-5 backdrop-blur">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                  <Sparkles size={19} />
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-600">
+                    JobTrack AI
+                  </p>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    AI Job Match
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeJobMatch}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="p-6">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-sm font-bold text-slate-900">
+                  {selectedMatchJob.title || "Untitled position"}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {selectedMatchJob.company || "Unknown company"}
+                  {selectedMatchJob.location ? ` · ${selectedMatchJob.location}` : ""}
+                </p>
+              </div>
+
+              {!matchResult && (
+                <div className="mt-5">
+                  <label className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                    Resume to compare
+                  </label>
+
+                  <select
+                    value={selectedMatchResumeId}
+                    onChange={(e) => setSelectedMatchResumeId(e.target.value)}
+                    className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-emerald-400"
+                    disabled={matchLoading}
+                  >
+                    {matchResumes.length === 0 ? (
+                      <option value="">No saved resumes</option>
+                    ) : (
+                      matchResumes.map((resume) => (
+                        <option key={resume.id} value={resume.id}>
+                          {resume.title || `Resume ${resume.id}`}
+                        </option>
+                      ))
+                    )}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={runJobMatch}
+                    disabled={matchLoading || !selectedMatchResumeId || !selectedMatchJob.description}
+                    className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#111827] text-sm font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {matchLoading ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        Analyzing your fit...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={16} />
+                        Analyze with JobTrack AI
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {matchError && (
+                <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+                  {matchError}
+                </div>
+              )}
+
+              {matchResult && (
+                <div className="mt-6 space-y-5">
+                  <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5 text-center">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700">
+                      Overall match
+                    </p>
+                    <div className="mt-2 text-5xl font-black tracking-tight text-slate-900">
+                      {matchResult.overall_score}%
+                    </div>
+                    <p className="mt-2 text-sm font-bold text-emerald-700">
+                      {matchResult.recommendation === "strongly_apply"
+                        ? "Strongly consider applying"
+                        : matchResult.recommendation === "apply"
+                        ? "Consider applying"
+                        : matchResult.recommendation === "consider"
+                        ? "Review carefully before applying"
+                        : "Low current match"}
+                    </p>
+                    <p className="mx-auto mt-2 max-w-2xl text-xs leading-5 text-slate-500">
+                      {matchResult.recommendation_reason}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                      Score breakdown
+                    </p>
+                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                      {[
+                        ["Skills", matchResult.skills_score],
+                        ["Experience", matchResult.experience_score],
+                        ["Projects", matchResult.projects_score],
+                        ["Education", matchResult.education_score],
+                        ["Keywords", matchResult.keyword_score],
+                      ].map(([label, value]) => (
+                        <div key={label} className="rounded-xl border border-slate-200 bg-white p-3 text-center">
+                          <p className="text-[10px] font-semibold text-slate-400">{label}</p>
+                          <p className="mt-1 text-xl font-black text-slate-900">{value}%</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                      How JobTrack calculated it
+                    </p>
+                    <p className="mt-2 text-xs leading-5 text-slate-600">
+                      {matchResult.score_explanation}
+                    </p>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700">
+                        Matched skills
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {(matchResult.matched_skills || []).map((skill, i) => (
+                          <span key={i} className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-emerald-700 border border-emerald-100">
+                            ✓ {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-700">
+                        Missing / weaker
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {(matchResult.missing_skills || []).map((skill, i) => (
+                          <span key={i} className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-700 border border-amber-100">
+                            ⚠ {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {(matchResult.strengths || []).length > 0 && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                        Why you match
+                      </p>
+                      <ul className="mt-3 space-y-2">
+                        {matchResult.strengths.map((item, i) => (
+                          <li key={i} className="text-xs leading-5 text-slate-600">✓ {item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMatchResult(null);
+                      setMatchError("");
+                    }}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    Analyze again
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="min-h-screen bg-[#f7f8fc] text-slate-900">
@@ -1104,6 +1373,7 @@ function DiscoveryPage({ onTracked }) {
                   tracked={isTracked(job)}
                   tracking={trackingJobId === (job.adzuna_ref || job.id)}
                   onTrack={handleTrack}
+                  onAnalyze={openJobMatch}
                 />
               ))}
 
@@ -1177,6 +1447,7 @@ function JobCard({
   tracked,
   tracking,
   onTrack,
+  onAnalyze,
 }) {
   const initials =
     job.company
@@ -1354,6 +1625,21 @@ function JobCard({
                 <ArrowUpRight size={13} />
               </a>
             )}
+
+            <button
+              type="button"
+              disabled={!job.description}
+              onClick={() => onAnalyze(job)}
+              title={
+                job.description
+                  ? "Compare this job with your resume"
+                  : "This job has no description available"
+              }
+              className="h-9 px-3.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-bold flex items-center gap-1.5 hover:bg-emerald-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Sparkles size={13} />
+              AI Match
+            </button>
 
             <button
               type="button"
