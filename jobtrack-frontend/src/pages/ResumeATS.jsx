@@ -214,15 +214,19 @@ function ResumeATS() {
       const savedAnalysis = localStorage.getItem(ANALYSIS_STORAGE_KEY);
       if (savedAnalysis) {
         const parsed = JSON.parse(savedAnalysis);
+
         if (parsed.analysis?.keyword_score !== undefined) {
+          // Restore the previous ATS result, but NEVER restore the Job Description
+          // from localStorage. A Job Description is temporary input and should
+          // start empty after a page refresh or a new login session.
           setAnalysis(parsed.analysis);
-          setJobDescription(parsed.jobDescription || "");
         } else {
           localStorage.removeItem(ANALYSIS_STORAGE_KEY);
         }
       }
     } catch {
       // Ignore malformed local analysis data.
+      localStorage.removeItem(ANALYSIS_STORAGE_KEY);
     }
 
     return () => {
