@@ -1,370 +1,199 @@
-import { useEffect, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
-  Search,
-  MapPin,
   Sparkles,
-  Loader2,
+  MapPin,
+  Plus,
+  X,
   ChevronDown,
+  Search,
 } from "lucide-react";
 
-const POPULAR_INDIAN_CITIES = [
-  "Ahmedabad",
-  "Bengaluru",
-  "Bangalore",
-  "Bhopal",
-  "Bhubaneswar",
-  "Chandigarh",
-  "Chennai",
-  "Coimbatore",
-  "Delhi",
-  "Faridabad",
-  "Ghaziabad",
-  "Gurugram",
-  "Gurgaon",
-  "Guwahati",
-  "Hyderabad",
-  "Indore",
-  "Jaipur",
-  "Jammu",
-  "Kanpur",
-  "Kochi",
-  "Kolkata",
-  "Lucknow",
-  "Ludhiana",
-  "Madurai",
-  "Meerut",
-  "Mumbai",
-  "Mysuru",
-  "Nagpur",
-  "Nashik",
-  "Noida",
-  "Patna",
-  "Pune",
-  "Rajkot",
-  "Ranchi",
-  "Surat",
-  "Thane",
-  "Thiruvananthapuram",
-  "Udaipur",
-  "Vadodara",
-  "Varanasi",
-  "Vijayawada",
-  "Visakhapatnam",
+/*
+  Location recommendations are intentionally frontend suggestions.
+  The user can still type any city/location manually.
+*/
+const LOCATION_SUGGESTIONS = [
+  "Bangalore, India", "Hyderabad, India", "Pune, India",
+  "Chennai, India", "Delhi NCR, India", "Mumbai, India",
+  "Kolkata, India", "Gurugram, India", "Noida, India",
+  "Ahmedabad, India", "Jaipur, India", "Kochi, India",
+  "Coimbatore, India", "Indore, India", "Mysore, India",
+  "Visakhapatnam, India", "Thiruvananthapuram, India",
+  "Chandigarh, India", "Bhubaneswar, India", "Nagpur, India",
+  "New York, USA", "San Francisco, USA", "Seattle, USA",
+  "Austin, USA", "Boston, USA", "Toronto, Canada",
+  "London, UK", "Berlin, Germany", "Singapore", "Dubai, UAE",
 ];
+
+const LOCATION_GROUPS = {
+  technical: [
+    "Bangalore, India",
+    "Hyderabad, India",
+    "Pune, India",
+    "Chennai, India",
+    "Delhi NCR, India",
+    "Mumbai, India",
+  ],
+  data: [
+    "Bangalore, India",
+    "Hyderabad, India",
+    "Pune, India",
+    "Chennai, India",
+    "Delhi NCR, India",
+    "Mumbai, India",
+  ],
+  design: [
+    "Bangalore, India",
+    "Mumbai, India",
+    "Delhi NCR, India",
+    "Pune, India",
+    "Hyderabad, India",
+    "Chennai, India",
+  ],
+  default: [
+    "Bangalore, India",
+    "Hyderabad, India",
+    "Pune, India",
+    "Chennai, India",
+    "Delhi NCR, India",
+    "Mumbai, India",
+  ],
+};
 
 function InterestPopup({
   interests = [],
   selectedInterests = [],
-  location = "",
+  locations = [""],
   workType = "full-time",
   saving = false,
   onToggleInterest,
   onLocationChange,
+  onAddLocation,
+  onRemoveLocation,
   onWorkTypeChange,
   onSave,
   onSkip,
 }) {
-  const [locationInput, setLocationInput] = useState(location);
-  const [suggestions, setSuggestions] = useState([]);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [locationError, setLocationError] = useState("");
+  const safeLocations =
+    Array.isArray(locations) && locations.length
+      ? locations.slice(0, 3)
+      : [""];
 
-  const debounceRef = useRef(null);
-  const abortRef = useRef(null);
+  const [activeLocation, setActiveLocation] = useState(0);
+  const [locationFocused, setLocationFocused] = useState(false);
 
-  useEffect(() => {
-    setLocationInput(location || "");
-  }, [location]);
+  const recommendedLocations = useMemo(() => {
+    const lower = selectedInterests.map((item) =>
+      String(item).toLowerCase()
+    );
 
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
+    const isData = lower.some((item) =>
+      [
+        "data analyst",
+        "data science",
+        "ai / machine learning",
+        "cyber security",
+      ].includes(item)
+    );
+
+    const isDesign = lower.some((item) =>
+      ["ui / ux", "frontend"].includes(item)
+    );
+
+    const isTechnical = lower.some((item) =>
+      [
+        "python",
+        "django",
+        "react",
+        "javascript",
+        "backend",
+        "full stack",
+        "cloud / aws",
+        "devops",
+      ].includes(item)
+    );
+
+    if (isData) return LOCATION_GROUPS.data;
+    if (isDesign) return LOCATION_GROUPS.design;
+    if (isTechnical) return LOCATION_GROUPS.technical;
+
+    return LOCATION_GROUPS.default;
+  }, [selectedInterests]);
+
+  const usedLocations = safeLocations
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  const activeLocationValue = safeLocations[activeLocation] || "";
+  const typedLocation = activeLocationValue.trim().toLowerCase();
+
+  const locationSuggestions = LOCATION_SUGGESTIONS
+    .filter((city) => {
+      const lowerCity = city.toLowerCase();
+
+      if (usedLocations.includes(lowerCity)) return false;
+
+      if (!typedLocation) {
+        return recommendedLocations
+          .map((item) => item.toLowerCase())
+          .includes(lowerCity);
       }
 
-      if (abortRef.current) {
-        abortRef.current.abort();
-      }
-    };
-  }, []);
+      return lowerCity.includes(typedLocation);
+    })
+    .sort((a, b) => {
+      if (!typedLocation) return 0;
+      const aStart = a.toLowerCase().startsWith(typedLocation);
+      const bStart = b.toLowerCase().startsWith(typedLocation);
+      if (aStart && !bStart) return -1;
+      if (!aStart && bStart) return 1;
+      return 0;
+    })
+    .slice(0, 6);
 
-  const searchCities = (value) => {
-    const query = value.trim();
-
-    setLocationError("");
-
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-    }
-
-    if (abortRef.current) {
-      abortRef.current.abort();
-    }
-
-    if (query.length < 2) {
-      setSuggestions([]);
-      setLocationLoading(false);
-      return;
-    }
-
-    // Fast local suggestions for common Indian cities.
-    // Prefix matching is intentional: "hyder" -> "Hyderabad".
-    const normalizedQuery = query.toLowerCase();
-
-    const localMatches = POPULAR_INDIAN_CITIES
-      .filter((city) =>
-        city.toLowerCase().startsWith(normalizedQuery)
-      )
-      .slice(0, 5)
-      .map((city, index) => ({
-        id: `local-${city}-${index}`,
-        city,
-        state: "",
-        country: "India",
-        label: `${city}, India`,
-      }));
-
-    if (localMatches.length > 0) {
-      setSuggestions(localMatches);
-    }
-
-    debounceRef.current = setTimeout(async () => {
-      const controller = new AbortController();
-      abortRef.current = controller;
-
-      setLocationLoading(true);
-
-      try {
-        // Adding India to the query improves Nominatim relevance.
-        const queryText = `${query}, India`;
-
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/search?` +
-            new URLSearchParams({
-              q: queryText,
-              format: "jsonv2",
-              addressdetails: "1",
-              limit: "12",
-              countrycodes: "in",
-              "accept-language": "en",
-            }),
-          {
-            method: "GET",
-            signal: controller.signal,
-            headers: {
-              Accept: "application/json",
-            },
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error("Location search failed.");
-        }
-
-        const data = await response.json();
-
-        const normalizedResults = data
-          .map((item) => {
-            const address = item.address || {};
-
-            const city =
-              address.city ||
-              address.town ||
-              address.municipality ||
-              address.county ||
-              address.village ||
-              "";
-
-            const state =
-              address.state ||
-              address.state_district ||
-              "";
-
-            const country =
-              address.country ||
-              "India";
-
-            return {
-              id: item.place_id,
-              city,
-              state,
-              country,
-              label: [
-                city,
-                state,
-                country,
-              ]
-                .filter(Boolean)
-                .join(", "),
-              displayName: item.display_name || "",
-            };
-          })
-          .filter((item) => item.city && item.label);
-
-        // Score results so the city name that starts with the typed
-        // characters always appears before loose matches.
-        const scored = normalizedResults
-          .map((item) => {
-            const cityName = item.city.toLowerCase();
-            const labelName = item.label.toLowerCase();
-
-            let score = 0;
-
-            if (cityName === normalizedQuery) {
-              score += 1000;
-            } else if (
-              cityName.startsWith(normalizedQuery)
-            ) {
-              score += 800;
-            } else if (
-              cityName.includes(normalizedQuery)
-            ) {
-              score += 500;
-            }
-
-            if (labelName.startsWith(normalizedQuery)) {
-              score += 100;
-            }
-
-            return {
-              ...item,
-              score,
-            };
-          })
-          .filter((item) => item.score > 0);
-
-        scored.sort((a, b) => b.score - a.score);
-
-        const seen = new Set();
-
-        const remoteMatches = scored
-          .filter((item) => {
-            const key = item.label.toLowerCase();
-
-            if (seen.has(key)) {
-              return false;
-            }
-
-            seen.add(key);
-            return true;
-          })
-          .slice(0, 6);
-
-        // Merge local prefix matches first, then remote matches.
-        const merged = [
-          ...localMatches,
-          ...remoteMatches,
-        ];
-
-        const finalSeen = new Set();
-
-        const finalSuggestions = merged
-          .filter((item) => {
-            const key = item.label.toLowerCase();
-
-            if (finalSeen.has(key)) {
-              return false;
-            }
-
-            finalSeen.add(key);
-            return true;
-          })
-          .slice(0, 6);
-
-        setSuggestions(finalSuggestions);
-      } catch (error) {
-        if (error?.name !== "AbortError") {
-          console.error(
-            "City search error:",
-            error
-          );
-
-          // Keep useful local matches even if the network request fails.
-          if (localMatches.length === 0) {
-            setSuggestions([]);
-            setLocationError(
-              "Could not load city suggestions."
-            );
-          }
-        }
-      } finally {
-        setLocationLoading(false);
-      }
-    }, 250);
-  };
-
-  const handleLocationChange = (event) => {
-    const value = event.target.value;
-
-    setLocationInput(value);
-
-    // Keep parent's state in sync with what the user types.
-    onLocationChange?.(value);
-
-    searchCities(value);
-  };
-
-  const handleCitySelect = (city) => {
-    const value = city.label;
-
-    setLocationInput(value);
-    setSuggestions([]);
-    setLocationError("");
-
-    onLocationChange?.(value);
+  const selectSuggestedLocation = (city) => {
+    onLocationChange(activeLocation, city);
+    setLocationFocused(false);
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/60 px-4 py-6 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="interest-popup-title"
-    >
-      <div
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="p-6 sm:p-8">
-
-          {/* HEADER */}
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+      <div className="relative w-full max-w-[840px] max-h-[92vh] overflow-y-auto rounded-[28px] bg-white shadow-[0_30px_100px_rgba(15,23,42,0.28)]">
+        <div className="px-7 sm:px-10 pt-7 sm:pt-9 pb-8">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-              <Sparkles size={21} />
+            <div className="w-14 h-14 shrink-0 rounded-2xl bg-emerald-50 flex items-center justify-center">
+              <Sparkles size={25} className="text-emerald-500" />
             </div>
 
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-600">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.18em] font-bold text-emerald-600">
                 Personalize JobTrack
               </p>
 
-              <h2
-                id="interest-popup-title"
-                className="mt-2 text-2xl font-semibold tracking-tight text-slate-900"
-              >
+              <h2 className="mt-2 text-[30px] sm:text-[34px] font-semibold tracking-[-0.035em] text-slate-900">
                 What are your interests?
               </h2>
 
-              <p className="mt-2 text-sm leading-6 text-slate-500">
+              <p className="mt-2 max-w-2xl text-[14px] leading-6 text-slate-500">
                 Select the areas you are interested in. We'll use your
                 answers to find jobs that better match your goals.
               </p>
             </div>
           </div>
 
-          {/* INTERESTS */}
-          <div className="mt-7">
-            <div className="mb-3 flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+          {/* Interests */}
+          <div className="mt-8">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-slate-500">
                 Choose up to 5 interests
-              </label>
+              </p>
 
-              <span className="text-xs font-semibold text-slate-400">
+              <span className="text-[11px] font-semibold text-slate-400">
                 {selectedInterests.length}/5
               </span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-wrap gap-2.5">
               {interests.map((interest) => {
                 const selected =
                   selectedInterests.includes(interest);
@@ -373,19 +202,16 @@ function InterestPopup({
                   <button
                     key={interest}
                     type="button"
-                    disabled={
-                      saving ||
-                      (!selected &&
-                        selectedInterests.length >= 5)
-                    }
-                    onClick={() =>
-                      onToggleInterest?.(interest)
-                    }
-                    className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-all ${
-                      selected
-                        ? "border-emerald-400 bg-emerald-50 text-emerald-700"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/50"
-                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                    onClick={() => onToggleInterest(interest)}
+                    className={`
+                      h-11 px-4 rounded-xl border text-[13px] font-medium
+                      transition-all
+                      ${
+                        selected
+                          ? "border-emerald-400 bg-emerald-50 text-emerald-700"
+                          : "border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-emerald-50/50"
+                      }
+                    `}
                   >
                     {selected ? "✓ " : ""}
                     {interest}
@@ -395,196 +221,222 @@ function InterestPopup({
             </div>
           </div>
 
-          {/* LOCATION + WORK TYPE */}
-          <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Locations */}
+          <div className="mt-8">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-slate-500">
+                  Preferred locations
+                </p>
 
-            {/* LOCATION */}
-            <div className="relative">
-              <label className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
-                Preferred location
-              </label>
-
-              <div className="relative">
-                <MapPin
-                  size={16}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  type="text"
-                  value={locationInput}
-                  disabled={saving}
-                  autoComplete="off"
-                  onChange={handleLocationChange}
-                  placeholder="Start typing a city, e.g. Hyder"
-                  className="h-11 w-full rounded-xl border border-slate-200 pl-10 pr-10 text-sm text-slate-900 outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/10 disabled:bg-slate-50"
-                />
-
-                {locationLoading && (
-                  <Loader2
-                    size={15}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-emerald-500"
-                  />
-                )}
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Choose 1, 2, or 3 locations. We'll search all of them.
+                </p>
               </div>
 
-              {/* CITY SUGGESTIONS */}
-              {suggestions.length > 0 && (
-                <div className="absolute left-0 right-0 top-full z-[10000] mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-                  {suggestions.map((city) => (
-                    <button
-                      key={city.id}
-                      type="button"
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        handleCitySelect(city);
-                      }}
-                      className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-emerald-50"
-                    >
-                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500">
-                        <MapPin size={15} />
-                      </div>
-
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-semibold text-slate-800">
-                          {city.city}
-                        </p>
-
-                        <p className="truncate text-[11px] text-slate-400">
-                          {[
-                            city.state,
-                            city.country,
-                          ]
-                            .filter(Boolean)
-                            .join(", ")}
-                        </p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+              {safeLocations.length < 3 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddLocation();
+                    setActiveLocation(safeLocations.length);
+                  }}
+                  className="shrink-0 h-9 px-3 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-bold flex items-center gap-1.5 hover:bg-emerald-100 transition-colors"
+                >
+                  <Plus size={14} />
+                  Add location
+                </button>
               )}
-
-              {locationError && (
-                <p className="mt-1.5 text-[10px] text-rose-500">
-                  {locationError}
-                </p>
-              )}
-
-              <p className="mt-1.5 text-[10px] text-slate-400">
-                Type at least 2 letters. Matching cities will appear first.
-              </p>
             </div>
 
-            {/* WORK TYPE */}
-            <div>
-              <label className="mb-2 block text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
-                Work preference
-              </label>
+            <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
+              {safeLocations.map((value, index) => (
+                <div key={index} className="relative">
+                  <MapPin
+                    size={16}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 z-10"
+                  />
 
-              <div className="relative">
-                <select
-                  value={workType}
-                  disabled={saving}
-                  onChange={(event) =>
-                    onWorkTypeChange?.(
-                      event.target.value
-                    )
-                  }
-                  className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/10 disabled:bg-slate-50"
-                >
-                  <option value="full-time">
-                    Full-time
-                  </option>
+                  <input
+                    type="text"
+                    value={value}
+                    onFocus={() => {
+                      setActiveLocation(index);
+                      setLocationFocused(true);
+                    }}
+                    onChange={(e) => {
+                      setActiveLocation(index);
+                      setLocationFocused(true);
+                      onLocationChange(index, e.target.value);
+                    }}
+                    onBlur={() =>
+                      window.setTimeout(
+                        () => setLocationFocused(false),
+                        150
+                      )
+                    }
+                    placeholder={
+                      index === 0
+                        ? "Search city or location..."
+                        : `Search location ${index + 1}...`
+                    }
+                    autoComplete="off"
+                    className={`
+                      w-full h-12 rounded-xl border bg-white pl-10 pr-10
+                      text-[13px] text-slate-800 outline-none
+                      placeholder:text-slate-400
+                      ${
+                        activeLocation === index
+                          ? "border-emerald-400 ring-4 ring-emerald-400/10"
+                          : "border-slate-200"
+                      }
+                    `}
+                  />
 
-                  <option value="part-time">
-                    Part-time
-                  </option>
+                  {safeLocations.length > 1 && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onRemoveLocation(index);
+                        setActiveLocation(
+                          Math.max(
+                            0,
+                            Math.min(index, safeLocations.length - 2)
+                          )
+                        );
+                      }}
+                      title="Remove location"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-rose-500 z-10"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
 
-                  <option value="remote">
-                    Remote
-                  </option>
+                  {activeLocation === index &&
+                    locationFocused &&
+                    locationSuggestions.length > 0 && (
+                      <div className="absolute left-0 right-0 top-[54px] z-[120] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_16px_35px_rgba(15,23,42,0.14)]">
+                        {locationSuggestions.map((city) => (
+                          <button
+                            key={city}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              selectSuggestedLocation(city);
+                            }}
+                            className="w-full px-4 py-3 flex items-center gap-3 text-left hover:bg-emerald-50 transition-colors"
+                          >
+                            <span className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center shrink-0">
+                              <MapPin size={14} className="text-emerald-500" />
+                            </span>
+                            <span>
+                              <span className="block text-[12px] font-semibold text-slate-700">
+                                {city.split(",")[0]}
+                              </span>
+                              <span className="block text-[10px] text-slate-400">
+                                {city.includes(",")
+                                  ? city.slice(city.indexOf(",") + 1).trim()
+                                  : city}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                </div>
+              ))}
+            </div>
 
-                  <option value="hybrid">
-                    Hybrid
-                  </option>
+            <p className="mt-2 text-[10px] text-slate-400">
+              Start typing a city and select a matching location from the suggestions.
+            </p>
+          </div>
 
-                  <option value="contract">
-                    Contract
-                  </option>
-                </select>
+          {/* Work preference */}
+          <div className="mt-7">
+            <p className="text-[11px] uppercase tracking-[0.16em] font-bold text-slate-500">
+              Work preference
+            </p>
 
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-              </div>
+            <div className="relative mt-3">
+              <select
+                value={workType}
+                onChange={(e) => onWorkTypeChange(e.target.value)}
+                className="w-full h-12 appearance-none rounded-xl border border-slate-200 bg-white px-4 pr-10 text-[13px] text-slate-800 outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/10"
+              >
+                <option value="full-time">Full-time</option>
+                <option value="part-time">Part-time</option>
+                <option value="contract">Contract</option>
+                <option value="internship">Internship</option>
+                <option value="remote">Remote</option>
+              </select>
+
+              <ChevronDown
+                size={16}
+                className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
+              />
             </div>
           </div>
 
-          {/* SUMMARY */}
-          {selectedInterests.length > 0 && (
-            <div className="mt-6 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
-              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-700">
-                Your job search will use
-              </p>
+          {/* Summary */}
+          <div className="mt-7 rounded-2xl border border-emerald-100 bg-emerald-50/60 px-5 py-4">
+            <p className="text-[10px] uppercase tracking-[0.16em] font-bold text-emerald-700">
+              Your job search will use
+            </p>
 
-              <div className="mt-2 flex flex-wrap gap-2">
-                {selectedInterests.map((interest) => (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {selectedInterests.map((interest) => (
+                <span
+                  key={interest}
+                  className="px-2.5 py-1.5 rounded-lg border border-emerald-100 bg-white text-[10px] font-semibold text-emerald-700"
+                >
+                  {interest}
+                </span>
+              ))}
+
+              {safeLocations
+                .filter((item) => item.trim())
+                .map((item, index) => (
                   <span
-                    key={interest}
-                    className="rounded-lg border border-emerald-100 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-emerald-700"
+                    key={`${item}-${index}`}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-600"
                   >
-                    {interest}
+                    📍 {item.trim()}
                   </span>
                 ))}
 
-                {locationInput.trim() && (
-                  <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold text-slate-600">
-                    📍 {locationInput}
-                  </span>
+              <span className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-600">
+                {workType.replace("-", " ").replace(/\b\w/g, (c) =>
+                  c.toUpperCase()
                 )}
-
-                <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-semibold capitalize text-slate-600">
-                  {workType}
-                </span>
-              </div>
+              </span>
             </div>
-          )}
+          </div>
 
-          {/* ACTIONS */}
-          <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {/* Actions */}
+          <div className="mt-7 flex items-center justify-between gap-4">
             <button
               type="button"
-              disabled={saving}
               onClick={onSkip}
-              className="h-11 rounded-xl px-4 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={saving}
+              className="h-11 px-2 text-[13px] font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
             >
               Skip for now
             </button>
 
             <button
               type="button"
+              onClick={onSave}
               disabled={
                 saving ||
-                selectedInterests.length === 0
+                selectedInterests.length === 0 ||
+                !safeLocations.some((item) => item.trim())
               }
-              onClick={onSave}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 text-xs font-bold text-white transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-11 px-6 rounded-xl bg-emerald-500 text-white text-[12px] font-bold flex items-center gap-2 hover:bg-emerald-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saving ? (
-                <>
-                  <Loader2
-                    size={15}
-                    className="animate-spin"
-                  />
-                  Finding jobs...
-                </>
-              ) : (
-                <>
-                  <Search size={15} />
-                  Show my jobs
-                </>
-              )}
+              <Search size={15} />
+              {saving ? "Finding jobs..." : "Show my jobs"}
             </button>
           </div>
         </div>

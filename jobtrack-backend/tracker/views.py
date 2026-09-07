@@ -4,6 +4,7 @@ import secrets
 import hashlib
 import hmac
 import uuid
+import re
 import razorpay
 from urllib.parse import urlencode
 
@@ -1825,8 +1826,16 @@ def job_preferences(request):
 
     serializer.save()
 
+    # Saving interests from the onboarding popup means the user has
+    # completed interest setup. Keep this state in Django so the
+    # recommendation endpoint can work even on a new browser/device.
+    if request.data.get("interests") is not None:
+        preference.refresh_from_db()
+        preference.onboarding_completed = True
+        preference.save(update_fields=["onboarding_completed"])
+
     return Response(
-        serializer.data,
+        JobPreferenceSerializer(preference).data,
         status=status.HTTP_200_OK,
     )
 
@@ -1838,6 +1847,14 @@ def job_preferences(request):
 @api_view(["GET"])
 @permission_classes([PlatformAccessPermission])
 def recommended_jobs(request):
+    """
+    Return personalized jobs using up to 5 interests and up to 3
+    preferred locations.
+
+    Each interest/location pair is queried independently. Results are
+    scored using title/description matches, deduplicated, sorted by
+    relevance, and paginated at 30 jobs per page.
+    """
 
     preference = (
         JobPreference.objects
@@ -1849,126 +1866,377 @@ def recommended_jobs(request):
         return Response({
             "results": [],
             "count": 0,
+            "total_available": 0,
+            "page": 1,
+            "has_next": False,
             "onboarding_required": True,
             "interests": [],
+            "locations": [],
             "location": "",
+            "work_type": "",
         })
 
-    if not preference.onboarding_completed:
-        return Response({
-            "results": [],
-            "count": 0,
-            "onboarding_required": True,
-            "interests": preference.interests or [],
-            "location": preference.location or "",
-        })
-
-    interests = preference.interests or []
-    location = (preference.location or "").strip()
-
-    if not interests:
-        return Response({
-            "results": [],
-            "count": 0,
-            "onboarding_required": True,
-            "interests": [],
-            "location": location,
-        })
-
-    query = " OR ".join(
+    interests = [
         str(item).strip()
-        for item in interests
+        for item in (preference.interests or [])
         if str(item).strip()
-    )
+    ][:5]
 
-    if not query:
+    raw_location = str(
+        getattr(preference, "location", "") or ""
+    ).strip()
+
+    # New format: "City A || City B || City C"
+    # Legacy users may still have one normal location string.
+    locations = [
+        item.strip()
+        for item in raw_location.split("||")
+        if item.strip()
+    ][:3]
+
+    work_type = str(
+        getattr(preference, "work_type", "") or ""
+    ).strip()
+
+    if interests and not preference.onboarding_completed:
+        preference.onboarding_completed = True
+        preference.save(
+            update_fields=["onboarding_completed"]
+        )
+
+    if not interests or not locations:
         return Response({
             "results": [],
             "count": 0,
+            "total_available": 0,
+            "page": 1,
+            "has_next": False,
             "onboarding_required": True,
-            "interests": [],
-            "location": location,
+            "interests": interests,
+            "locations": locations,
+            "location": " || ".join(locations),
+            "work_type": work_type,
         })
-
-    url = (
-        "https://api.adzuna.com/"
-        "v1/api/jobs/in/search/1"
-    )
-
-    params = {
-        "app_id": settings.ADZUNA_APP_ID,
-        "app_key": settings.ADZUNA_APP_KEY,
-        "results_per_page": 30,
-        "what": query,
-        "where": location,
-        "content-type": "application/json",
-    }
 
     try:
-        response = requests.get(
-            url,
-            params=params,
-            timeout=15,
+        page = max(
+            1,
+            int(request.GET.get("page", "1"))
         )
-    except requests.RequestException as e:
-        return Response(
-            {
-                "error": f"Could not fetch jobs: {str(e)}"
-            },
-            status=status.HTTP_502_BAD_GATEWAY,
+    except (TypeError, ValueError):
+        page = 1
+
+    page_size = 30
+
+    # Search phrases are deliberately role-oriented instead of just
+    # sending raw skill names. This improves result relevance.
+    interest_queries = {
+        "Python": "Python developer",
+        "Django": "Django developer",
+        "React": "React developer",
+        "JavaScript": "JavaScript developer",
+        "Frontend": "Frontend developer",
+        "Backend": "Backend developer",
+        "Full Stack": "Full Stack developer",
+        "Data Analyst": "Data Analyst",
+        "Data Science": "Data Scientist",
+        "Cyber Security": "Cyber Security",
+        "Cloud / AWS": "AWS Cloud developer",
+        "DevOps": "DevOps engineer",
+        "AI / Machine Learning": "AI Machine Learning engineer",
+        "UI / UX": "UI UX designer",
+    }
+
+    def query_for_interest(interest):
+        return interest_queries.get(
+            interest,
+            f"{interest} jobs"
         )
 
-    if response.status_code != 200:
+    def fetch_jobs(pair):
+        interest, location = pair
+
+        params = {
+            "app_id": settings.ADZUNA_APP_ID,
+            "app_key": settings.ADZUNA_APP_KEY,
+            "results_per_page": 30,
+            "what": query_for_interest(interest),
+            "where": location,
+            "content-type": "application/json",
+        }
+
+        try:
+            response = requests.get(
+                "https://api.adzuna.com/"
+                "v1/api/jobs/in/search/"
+                f"{page}",
+                params=params,
+                timeout=15,
+            )
+        except requests.RequestException as exc:
+            return {
+                "ok": False,
+                "error": str(exc),
+                "jobs": [],
+                "source": pair,
+            }
+
+        if response.status_code != 200:
+            return {
+                "ok": False,
+                "error": (
+                    f"Adzuna HTTP {response.status_code}"
+                ),
+                "jobs": [],
+                "source": pair,
+            }
+
+        try:
+            data = response.json()
+        except ValueError:
+            return {
+                "ok": False,
+                "error": "Adzuna returned invalid JSON.",
+                "jobs": [],
+                "source": pair,
+            }
+
+        return {
+            "ok": True,
+            "error": "",
+            "jobs": data.get("results", []),
+            "source": pair,
+            "source_count": int(
+                data.get("count") or 0
+            ),
+        }
+
+    pairs = [
+        (interest, location)
+        for interest in interests
+        for location in locations
+    ]
+
+    # Parallel requests keep three locations x five interests from
+    # becoming an unnecessarily slow sequential request chain.
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    fetched = []
+    max_workers = min(10, max(1, len(pairs)))
+
+    with ThreadPoolExecutor(
+        max_workers=max_workers
+    ) as executor:
+        futures = [
+            executor.submit(fetch_jobs, pair)
+            for pair in pairs
+        ]
+
+        for future in as_completed(futures):
+            fetched.append(future.result())
+
+    merged = {}
+    had_success = False
+    first_error = None
+    total_source_count = 0
+
+    # Score title matches much more strongly than description matches.
+    # This makes "React" results rank above jobs that only mention React
+    # somewhere in a long description.
+    interest_terms = {
+        interest: [
+            token.lower()
+            for token in re.findall(
+                r"[a-zA-Z0-9]+",
+                interest
+            )
+            if len(token) > 1
+        ]
+        for interest in interests
+    }
+
+    for result in fetched:
+        if result.get("ok"):
+            had_success = True
+            total_source_count += result.get(
+                "source_count",
+                0
+            )
+        elif first_error is None:
+            first_error = result.get("error")
+
+        source_interest, source_location = result[
+            "source"
+        ]
+
+        for job in result.get("jobs", []):
+            job_id = job.get("id")
+            redirect_url = job.get(
+                "redirect_url",
+                ""
+            )
+
+            unique_key = (
+                str(job_id)
+                if job_id
+                else f"{redirect_url}|{job.get('title', '')}"
+            )
+
+            company_data = job.get("company") or {}
+            location_data = job.get("location") or {}
+            category_data = job.get("category") or {}
+
+            title = str(
+                job.get("title") or ""
+            )
+            description = str(
+                job.get("description") or ""
+            )
+
+            title_lower = title.lower()
+            description_lower = description.lower()
+
+            score = 0
+            matched_terms = []
+
+            for term in interest_terms.get(
+                source_interest,
+                []
+            ):
+                if term in title_lower:
+                    score += 12
+                    matched_terms.append(term)
+                elif term in description_lower:
+                    score += 2
+
+            # Prefer results actually returned for one of the user's
+            # selected locations.
+            result_location = str(
+                location_data.get(
+                    "display_name",
+                    ""
+                ) or ""
+            ).lower()
+
+            requested_location = source_location.lower()
+
+            if requested_location and (
+                requested_location in result_location
+                or result_location in requested_location
+            ):
+                score += 8
+
+            if source_interest.lower() in title_lower:
+                score += 10
+
+            candidate = {
+                "adzuna_ref": job_id,
+                "title": title,
+                "company": company_data.get(
+                    "display_name",
+                    "Unknown",
+                ),
+                "location": location_data.get(
+                    "display_name",
+                    "",
+                ),
+                "description": description,
+                "url": redirect_url,
+                "created": job.get("created"),
+                "salary_min": job.get("salary_min"),
+                "salary_max": job.get("salary_max"),
+                "contract_type": job.get("contract_type"),
+                "category": category_data.get(
+                    "label",
+                    "",
+                ),
+                "matched_interest": source_interest,
+                "matched_location": source_location,
+                "_score": score,
+            }
+
+            # If the same job appeared for multiple interests or
+            # locations, retain the highest-scoring version.
+            existing = merged.get(unique_key)
+
+            if (
+                existing is None
+                or score > existing["_score"]
+            ):
+                merged[unique_key] = candidate
+
+    ranked = sorted(
+        merged.values(),
+        key=lambda item: (
+            -item["_score"],
+            item.get("created") or "",
+            item.get("title") or "",
+        ),
+    )
+
+    # Remove the internal ranking field before sending JSON.
+    for job in ranked:
+        job.pop("_score", None)
+
+    # Since every interest/location source is requested with 30 jobs
+    # per Adzuna page, we can paginate the merged ranked pool.
+    start_index = (page - 1) * page_size
+    end_index = start_index + page_size
+
+    page_results = ranked[
+        start_index:end_index
+    ]
+
+    # `has_next` is based on the merged pool for this page and the
+    # existence of another source page. This prevents the button from
+    # disappearing simply because one interest has fewer jobs.
+    source_has_more = any(
+        result.get("source_count", 0) > page * 30
+        for result in fetched
+        if result.get("ok")
+    )
+
+    has_next = (
+        len(ranked) > end_index
+        or source_has_more
+    )
+
+    if (
+        not had_success
+        and first_error
+    ):
         return Response(
             {
                 "error": "Could not fetch recommended jobs.",
-                "details": response.text[:500],
+                "details": first_error,
+                "results": [],
+                "count": 0,
+                "total_available": 0,
+                "page": page,
+                "has_next": False,
+                "interests": interests,
+                "locations": locations,
+                "location": " || ".join(locations),
+                "work_type": work_type,
+                "onboarding_required": False,
             },
             status=status.HTTP_502_BAD_GATEWAY,
         )
-
-    try:
-        data = response.json()
-    except ValueError:
-        return Response(
-            {
-                "error": "Adzuna returned an invalid response."
-            },
-            status=status.HTTP_502_BAD_GATEWAY,
-        )
-
-    results = []
-
-    for job in data.get("results", []):
-        company_data = job.get("company") or {}
-        location_data = job.get("location") or {}
-        category_data = job.get("category") or {}
-
-        results.append({
-            "adzuna_ref": job.get("id"),
-            "title": job.get("title"),
-            "company": company_data.get(
-                "display_name",
-                "Unknown",
-            ),
-            "location": location_data.get(
-                "display_name",
-                "",
-            ),
-            "description": job.get("description", ""),
-            "url": job.get("redirect_url"),
-            "created": job.get("created"),
-            "salary_min": job.get("salary_min"),
-            "salary_max": job.get("salary_max"),
-            "contract_type": job.get("contract_type"),
-            "category": category_data.get("label", ""),
-        })
 
     return Response({
-        "results": results,
-        "count": len(results),
+        "results": page_results,
+        "count": len(page_results),
+        "total_available": max(
+            len(ranked),
+            total_source_count,
+        ),
+        "page": page,
+        "page_size": page_size,
+        "has_next": has_next,
         "interests": interests,
-        "location": location,
+        "locations": locations,
+        "location": " || ".join(locations),
+        "work_type": work_type,
         "onboarding_required": False,
     })
 
@@ -4855,7 +5123,17 @@ class GmailApplicationEmailView(APIView):
             if not text:
                 return ""
 
-           
+            # -----------------------------------------------
+            # Decode HTML entities.
+            #
+            # Some Gmail messages can contain things like:
+            #
+            # &nbsp;
+            # &amp;nbsp;
+            # &amp;amp;
+            #
+            # Decode repeatedly so these become normal text.
+            # -----------------------------------------------
 
             previous = None
 
@@ -5000,7 +5278,8 @@ class GmailApplicationEmailView(APIView):
             if not text:
                 return ""
 
-            
+            # Decode entities in case the plain-text body
+            # itself contains escaped HTML entities.
             previous = None
 
             while text != previous:
@@ -5057,6 +5336,23 @@ class GmailApplicationEmailView(APIView):
         # ----------------------------------------------------
         # 12. EXTRACT EMAIL BODY
         # ----------------------------------------------------
+        #
+        # IMPORTANT:
+        #
+        # Gmail commonly sends:
+        #
+        # multipart/alternative
+        #     ├── text/plain
+        #     └── text/html
+        #
+        # We MUST NOT return both versions.
+        #
+        # Priority:
+        #
+        # 1. text/plain
+        # 2. text/html
+        #
+        # This prevents duplicate email content.
         # ----------------------------------------------------
 
         def extract_email_body(part):
@@ -5282,6 +5578,10 @@ class GmailApplicationEmailView(APIView):
 
             # ------------------------------------------------
             # IMPORTANT:
+            #
+            # Return ONLY ONE representation.
+            #
+            # Do NOT combine plain + HTML.
             # ------------------------------------------------
 
             if plain_parts:

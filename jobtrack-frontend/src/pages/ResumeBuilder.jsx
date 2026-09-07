@@ -262,11 +262,23 @@ function ResumePreview({ resume }) {
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[9.5px] text-[#555]">
 
           {personal.email && (
-            <span>{personal.email}</span>
+            <a
+              href={`mailto:${personal.email.trim()}`}
+              className="resume-contact-link"
+              title={`Email ${personal.email}`}
+            >
+              {personal.email}
+            </a>
           )}
 
           {personal.phone && (
-            <span>{personal.phone}</span>
+            <a
+              href={`tel:${personal.phone.replace(/[^0-9+]/g, "")}`}
+              className="resume-contact-link"
+              title={`Call ${personal.phone}`}
+            >
+              {personal.phone}
+            </a>
           )}
 
           {personal.location && (
@@ -274,15 +286,45 @@ function ResumePreview({ resume }) {
           )}
 
           {personal.linkedin && (
-            <span>{personal.linkedin}</span>
+            <a
+              href={/^https?:\/\//i.test(personal.linkedin.trim())
+                ? personal.linkedin.trim()
+                : `https://${personal.linkedin.trim()}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="resume-contact-link"
+              title="Open LinkedIn profile"
+            >
+              {personal.linkedin}
+            </a>
           )}
 
           {personal.github && (
-            <span>{personal.github}</span>
+            <a
+              href={/^https?:\/\//i.test(personal.github.trim())
+                ? personal.github.trim()
+                : `https://${personal.github.trim()}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="resume-contact-link"
+              title="Open GitHub profile"
+            >
+              {personal.github}
+            </a>
           )}
 
           {personal.portfolio && (
-            <span>{personal.portfolio}</span>
+            <a
+              href={/^https?:\/\//i.test(personal.portfolio.trim())
+                ? personal.portfolio.trim()
+                : `https://${personal.portfolio.trim()}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="resume-contact-link"
+              title="Open portfolio"
+            >
+              {personal.portfolio}
+            </a>
           )}
 
         </div>
@@ -1181,7 +1223,7 @@ function ResumeBuilder() {
               <Download size={15} />
 
               <span className="hidden sm:inline">
-                Download
+                Download PDF
               </span>
             </button>
 
@@ -2285,49 +2327,139 @@ Achieved top 10% ranking in coding competition`}
 
 
       {/* =====================================================
+          PRINT-ONLY RESUME
+          This is intentionally separate from the editor UI so
+          browser "Save as PDF" prints only the actual resume.
+      ====================================================== */}
+
+      <div
+        className="print-only-resume"
+        aria-hidden="true"
+      >
+        <ResumePreview resume={resume} />
+      </div>
+
+
+      {/* =====================================================
           PRINT STYLES
       ====================================================== */}
 
       <style>
         {`
+          /* Contact links remain clickable on screen and in exported PDFs. */
+          .resume-contact-link {
+            color: inherit;
+            text-decoration: none;
+          }
+
+          .resume-contact-link:hover {
+            text-decoration: underline;
+          }
+
+          /* Keep the real printable document out of the normal UI. */
+          .print-only-resume {
+            display: none;
+          }
+
           @media print {
-            body {
-              background: white !important;
-            }
-
-            body * {
-              visibility: hidden;
-            }
-
-            #root,
-            #root * {
-              visibility: visible;
-            }
-
-            header,
-            aside,
-            button,
-            .print-hidden {
-              display: none !important;
-            }
-
-            main {
-              background: white !important;
-              min-height: auto !important;
-            }
-
-            section {
-              border: none !important;
-              box-shadow: none !important;
-            }
-
-            .sticky {
-              position: static !important;
-            }
-
             @page {
               size: A4;
               margin: 0;
+            }
+
+            html,
+            body {
+              width: 100%;
+              min-width: 0;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: white !important;
+            }
+
+            /*
+             * The Resume Builder lives inside the application's global
+             * layout. That layout contains the JobTrack sidebar/topbar,
+             * so hiding only ResumeBuilder's direct children is not enough.
+             *
+             * For printing, hide EVERYTHING first and then reveal only the
+             * dedicated print-only resume. This guarantees that the PDF
+             * contains the A4 resume and nothing from the JobTrack UI.
+             */
+            body * {
+              visibility: hidden !important;
+            }
+
+            .print-only-resume,
+            .print-only-resume * {
+              visibility: visible !important;
+            }
+
+            .print-only-resume {
+              display: block !important;
+              position: absolute !important;
+              left: 0 !important;
+              top: 0 !important;
+              width: 210mm !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              background: white !important;
+            }
+
+            .print-only-resume > div {
+              margin: 0 !important;
+            }
+
+            /*
+             * ResumePreview is designed for the on-screen A4 preview
+             * (794px wide). For printing, make it a true A4-width
+             * document and let its natural height flow onto additional
+             * pages instead of clipping at the first viewport.
+             */
+            .print-only-resume > div {
+              width: 210mm !important;
+              max-width: none !important;
+              min-height: 297mm !important;
+              height: auto !important;
+              margin: 0 !important;
+              border: 0 !important;
+              border-radius: 0 !important;
+              box-shadow: none !important;
+              box-sizing: border-box !important;
+              padding: 12mm !important;
+              overflow: visible !important;
+              background: white !important;
+              color: #202020 !important;
+            }
+
+            /*
+             * Keep headings and individual resume entries together when
+             * the browser has room, while still allowing long content
+             * to continue naturally onto the next page.
+             */
+            .print-only-resume section {
+              border: 0 !important;
+              box-shadow: none !important;
+              break-inside: auto;
+              page-break-inside: auto;
+            }
+
+            .print-only-resume h2 {
+              break-after: avoid;
+              page-break-after: avoid;
+            }
+
+            .print-only-resume h3,
+            .print-only-resume li {
+              break-inside: avoid;
+              page-break-inside: avoid;
+            }
+
+            /*
+             * Do not let flex layout or viewport-specific styles create
+             * a narrow/clipped print area.
+             */
+            .print-only-resume * {
+              max-width: 100%;
             }
           }
         `}

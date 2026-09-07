@@ -32,7 +32,7 @@ const ACCENTS = [
 ];
 
 function DiscoveryPage({ onTracked }) {
-  const [query, setQuery] = useState("developer");
+  const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
   const [results, setResults] = useState([]);
   const [error, setError] = useState("");
@@ -40,6 +40,9 @@ function DiscoveryPage({ onTracked }) {
   const [searched, setSearched] = useState(false);
   const [trackedJobs, setTrackedJobs] = useState([]);
   const [trackingJobId, setTrackingJobId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [totalAvailable, setTotalAvailable] = useState(0);
 
   // ============================================================
   // INTEREST ONBOARDING
@@ -47,7 +50,7 @@ function DiscoveryPage({ onTracked }) {
 
   const [showInterestPopup, setShowInterestPopup] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState([]);
-  const [interestLocation, setInterestLocation] = useState("");
+  const [interestLocations, setInterestLocations] = useState([""]);
   const [interestWorkType, setInterestWorkType] = useState("full-time");
   const [savingInterests, setSavingInterests] = useState(false);
 
@@ -86,6 +89,56 @@ function DiscoveryPage({ onTracked }) {
     });
   };
 
+  const normalizeLocations = (value) => {
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => String(item || "").trim())
+        .filter(Boolean)
+        .slice(0, 3);
+    }
+
+    if (typeof value === "string") {
+      // New backend format uses || between locations.
+      const split = value
+        .split("||")
+        .map((item) => item.trim())
+        .filter(Boolean);
+
+      if (split.length > 0) {
+        return split.slice(0, 3);
+      }
+
+      return value.trim() ? [value.trim()] : [];
+    }
+
+    return [];
+  };
+
+  const setInterestLocationAt = (index, value) => {
+    setInterestLocations((prev) => {
+      const next = [...prev];
+      next[index] = value;
+      return next.slice(0, 3);
+    });
+  };
+
+  const addInterestLocation = () => {
+    setInterestLocations((prev) =>
+      prev.length >= 3 ? prev : [...prev, ""]
+    );
+  };
+
+  const removeInterestLocation = (index) => {
+    setInterestLocations((prev) => {
+      if (prev.length <= 1) {
+        return prev;
+      }
+
+      const next = prev.filter((_, itemIndex) => itemIndex !== index);
+      return next.length ? next : [""];
+    });
+  };
+
   // Show the popup only for users who have NOT completed onboarding.
   // Existing users can reopen it using the "Change interests" button.
   const loadInterestOnboarding = () => {
@@ -103,9 +156,13 @@ function DiscoveryPage({ onTracked }) {
           setSelectedInterests(parsed.interests);
         }
 
-        if (typeof parsed.location === "string") {
-          setInterestLocation(parsed.location);
-        }
+        const savedLocations = normalizeLocations(
+          parsed.locations ?? parsed.location
+        );
+
+        setInterestLocations(
+          savedLocations.length ? savedLocations : [""]
+        );
 
         if (typeof parsed.work_type === "string") {
           setInterestWorkType(parsed.work_type);
@@ -139,10 +196,12 @@ function DiscoveryPage({ onTracked }) {
             : []
         );
 
-        setInterestLocation(
-          typeof parsed.location === "string"
-            ? parsed.location
-            : ""
+        const savedLocations = normalizeLocations(
+          parsed.locations ?? parsed.location
+        );
+
+        setInterestLocations(
+          savedLocations.length ? savedLocations : [""]
         );
 
         setInterestWorkType(
@@ -169,33 +228,32 @@ function DiscoveryPage({ onTracked }) {
     setSavingInterests(true);
     setError("");
 
+    const cleanLocations = interestLocations
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+
+    if (cleanLocations.length === 0) {
+      setError("Please add at least one preferred location.");
+      setSavingInterests(false);
+      return;
+    }
+
     const preferences = {
       interests: selectedInterests,
-      location: interestLocation.trim(),
+      locations: cleanLocations,
+      // Keep the legacy field for compatibility with existing data.
+      location: cleanLocations.join(" || "),
       work_type: interestWorkType,
     };
 
     try {
-      // Save to backend if the preferences endpoint exists.
-      // A 404 is allowed so the frontend still works with localStorage.
-      try {
-        await client.post(
-          "/jobs/preferences/",
-          preferences
-        );
-      } catch (preferenceError) {
-        if (preferenceError?.response?.status !== 404) {
-          throw preferenceError;
-        }
-      }
+      await client.post("/jobs/preferences/", preferences);
 
       localStorage.setItem(
         INTEREST_STORAGE_KEY,
         JSON.stringify(preferences)
       );
-
-      // Mark onboarding complete only after Save.
-      // This prevents the popup from appearing again automatically.
       localStorage.setItem(
         ONBOARDING_COMPLETED_KEY,
         "true"
@@ -203,26 +261,40 @@ function DiscoveryPage({ onTracked }) {
 
       setShowInterestPopup(false);
 
-      // Search jobs based on the user's answers.
-      const interestQuery =
-        selectedInterests.join(" ");
+      // Saved preferences are for recommendations only.
+      // Keep the manual search form empty.
+      setQuery("");
+      setLocation("");
+      setCurrentPage(1);
 
-      setQuery(interestQuery);
-      setLocation(
-        interestLocation.trim()
-      );
-
-      await runSearch(
-        interestQuery,
-        interestLocation.trim(),
-        interestWorkType
-      );
+      await loadRecommendedJobs(1);
     } catch (err) {
-      setError(
-        err?.response?.data?.detail ||
-          err?.response?.data?.error ||
-          "Could not save your interests. Please try again."
-      );
+      if (err?.response?.status === 404) {
+        localStorage.setItem(
+          INTEREST_STORAGE_KEY,
+          JSON.stringify(preferences)
+        );
+        localStorage.setItem(
+          ONBOARDING_COMPLETED_KEY,
+          "true"
+        );
+
+        setShowInterestPopup(false);
+        setQuery("");
+        setLocation("");
+        setCurrentPage(1);
+
+        await loadRecommendedJobsFromLocalPreferences(
+          preferences,
+          1
+        );
+      } else {
+        setError(
+          err?.response?.data?.detail ||
+            err?.response?.data?.error ||
+            "Could not save your interests. Please try again."
+        );
+      }
     } finally {
       setSavingInterests(false);
     }
@@ -239,40 +311,298 @@ function DiscoveryPage({ onTracked }) {
     setShowInterestPopup(false);
   };
 
+  const loadRecommendedJobsFromLocalPreferences = async (
+    preferences,
+    page = 1
+  ) => {
+    const interests = Array.isArray(preferences?.interests)
+      ? preferences.interests.filter(Boolean)
+      : [];
+
+    const locations = normalizeLocations(
+      preferences?.locations ?? preferences?.location
+    );
+
+    if (interests.length === 0 || locations.length === 0) {
+      setSearched(false);
+      setResults([]);
+      setHasNextPage(false);
+      setTotalAvailable(0);
+      return;
+    }
+
+    setLoading(true);
+    setSearched(true);
+    setError("");
+
+    try {
+      const response = await client.get("/jobs/recommended/", {
+        params: {
+          page,
+        },
+      });
+
+      const data = response.data || {};
+
+      setResults(
+        Array.isArray(data.results)
+          ? data.results
+          : []
+      );
+      setCurrentPage(
+        Number(data.page || page)
+      );
+      setHasNextPage(
+        Boolean(data.has_next)
+      );
+      setTotalAvailable(
+        Number(data.total_available || data.count || 0)
+      );
+    } catch (err) {
+      setResults([]);
+      setHasNextPage(false);
+      setTotalAvailable(0);
+      setError(
+        err?.response?.data?.error ||
+          "Could not load recommended jobs. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadRecommendedJobs = async (page = 1) => {
+    setLoading(true);
+    setSearched(true);
+    setError("");
+
+    try {
+      const res = await client.get("/jobs/recommended/", {
+        params: {
+          page,
+        },
+      });
+      const data = res.data || {};
+
+      if (data.onboarding_required) {
+        const saved =
+          localStorage.getItem(INTEREST_STORAGE_KEY);
+
+        if (saved) {
+          try {
+            const preferences = JSON.parse(saved);
+
+            if (
+              Array.isArray(preferences.interests) &&
+              preferences.interests.length > 0
+            ) {
+              setSelectedInterests(preferences.interests);
+
+              const savedLocations = normalizeLocations(
+                preferences.locations ?? preferences.location
+              );
+
+              setInterestLocations(
+                savedLocations.length
+                  ? savedLocations
+                  : [""]
+              );
+
+              setInterestWorkType(
+                preferences.work_type || "full-time"
+              );
+
+              await loadRecommendedJobsFromLocalPreferences(
+                preferences,
+                page
+              );
+              return;
+            }
+          } catch {
+            // Invalid local preferences: show onboarding state.
+          }
+        }
+
+        setSearched(false);
+        setResults([]);
+        setHasNextPage(false);
+        setTotalAvailable(0);
+        return;
+      }
+
+      if (Array.isArray(data.interests)) {
+        setSelectedInterests(data.interests);
+      }
+
+      const savedLocations = normalizeLocations(
+        data.locations ?? data.location
+      );
+
+      setInterestLocations(
+        savedLocations.length ? savedLocations : [""]
+      );
+
+      setResults(
+        Array.isArray(data.results)
+          ? data.results
+          : []
+      );
+
+      setCurrentPage(
+        Number(data.page || page)
+      );
+      setHasNextPage(
+        Boolean(data.has_next)
+      );
+      setTotalAvailable(
+        Number(data.total_available || data.count || 0)
+      );
+
+      // Never expose saved preferences in the manual search fields.
+      setQuery("");
+      setLocation("");
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        const saved =
+          localStorage.getItem(INTEREST_STORAGE_KEY);
+
+        if (saved) {
+          try {
+            const preferences = JSON.parse(saved);
+            await loadRecommendedJobsFromLocalPreferences(
+              preferences,
+              page
+            );
+            return;
+          } catch {
+            // Continue to normal error state.
+          }
+        }
+      }
+
+      setResults([]);
+      setSearched(false);
+      setHasNextPage(false);
+      setTotalAvailable(0);
+      setError(
+        err?.response?.data?.detail ||
+          err?.response?.data?.error ||
+          "Could not load recommended jobs. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    // Load saved preferences only.
-    // The InterestPopup is opened manually with "Start exploring".
     loadInterestOnboarding();
+    loadRecommendedJobs(1);
   }, []);
 
   const runSearch = (
     q = query,
     loc = location,
-    workType = interestWorkType
+    workType = interestWorkType,
+    page = 1
   ) => {
+    const cleanQuery = String(q || "").trim();
+
+    if (!cleanQuery) {
+      setError("Please enter a job title or keyword.");
+      return;
+    }
+
     setError("");
     setLoading(true);
     setSearched(true);
+    setCurrentPage(page);
 
     client
       .get("/jobs/search/", {
         params: {
-          q,
-          location: loc,
+          q: cleanQuery,
+          location: String(loc || "").trim(),
           work_type: workType,
+          page,
         },
       })
       .then((res) => {
-        setResults(res.data.results || []);
+        const data = res.data || {};
+
+        setResults(
+          Array.isArray(data.results)
+            ? data.results
+            : []
+        );
+        setHasNextPage(
+          Boolean(
+            data.has_next ??
+            data.hasNext ??
+            false
+          )
+        );
+        setTotalAvailable(
+          Number(
+            data.total_available ||
+            data.count ||
+            0
+          )
+        );
       })
-      .catch(() => {
-        setError("Could not fetch jobs. Please try again.");
+      .catch((err) => {
+        setError(
+          err?.response?.data?.error ||
+            "Could not fetch jobs. Please try again."
+        );
         setResults([]);
+        setHasNextPage(false);
+        setTotalAvailable(0);
       })
       .finally(() => {
         setLoading(false);
       });
   };
+
+  const handleNextPage = () => {
+    if (!hasNextPage || loading) {
+      return;
+    }
+
+    const nextPage = currentPage + 1;
+
+    if (query.trim()) {
+      runSearch(
+        query.trim(),
+        location.trim(),
+        interestWorkType,
+        nextPage
+      );
+      return;
+    }
+
+    loadRecommendedJobs(nextPage);
+  };
+
+  const handlePreviousPage = () => {
+    if (currentPage <= 1 || loading) {
+      return;
+    }
+
+    const previousPage = currentPage - 1;
+
+    if (query.trim()) {
+      runSearch(
+        query.trim(),
+        location.trim(),
+        interestWorkType,
+        previousPage
+      );
+      return;
+    }
+
+    loadRecommendedJobs(previousPage);
+  };
+
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -282,12 +612,24 @@ function DiscoveryPage({ onTracked }) {
       return;
     }
 
-    runSearch(query, location, interestWorkType);
+    setCurrentPage(1);
+    runSearch(
+      query.trim(),
+      location.trim(),
+      interestWorkType,
+      1
+    );
   };
 
   const handleQuickFilter = (filter) => {
     setQuery(filter);
-    runSearch(filter, location, interestWorkType);
+    setCurrentPage(1);
+    runSearch(
+      filter,
+      location.trim(),
+      interestWorkType,
+      1
+    );
   };
 
   const handleTrack = async (job) => {
@@ -337,11 +679,13 @@ function DiscoveryPage({ onTracked }) {
         <InterestPopup
           interests={INTEREST_OPTIONS}
           selectedInterests={selectedInterests}
-          location={interestLocation}
+          locations={interestLocations}
           workType={interestWorkType}
           saving={savingInterests}
           onToggleInterest={toggleInterest}
-          onLocationChange={setInterestLocation}
+          onLocationChange={setInterestLocationAt}
+          onAddLocation={addInterestLocation}
+          onRemoveLocation={removeInterestLocation}
           onWorkTypeChange={setInterestWorkType}
           onSave={saveInterestPreferences}
           onSkip={skipInterestOnboarding}
@@ -433,7 +777,7 @@ function DiscoveryPage({ onTracked }) {
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Job title, skills or keywords..."
+                    placeholder="Search a different role or skill..."
                     className="w-full h-12 rounded-xl bg-white text-slate-900 border border-white/10 pl-11 pr-4 text-[13px] outline-none placeholder:text-slate-400 focus:ring-4 focus:ring-emerald-400/10"
                   />
 
@@ -481,6 +825,11 @@ function DiscoveryPage({ onTracked }) {
                 </button>
 
               </div>
+
+              <p className="mt-3 px-1 text-[10px] text-slate-400">
+                Your saved interests power recommendations automatically.
+                Type here only when you want to search for a different role.
+              </p>
 
               {/* Quick filters */}
 
@@ -558,12 +907,16 @@ function DiscoveryPage({ onTracked }) {
                   <div>
 
                     <h2 className="text-[22px] font-semibold tracking-[-0.025em] text-slate-900">
-                      Job opportunities
+                      {query.trim()
+                        ? "Job opportunities"
+                        : "Recommended for you"}
                     </h2>
 
                     {!loading && (
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {results.length} opportunities found
+                        {totalAvailable > 0
+                          ? `${totalAvailable} opportunities available`
+                          : `${results.length} opportunities found`}
                       </p>
                     )}
 
@@ -617,7 +970,7 @@ function DiscoveryPage({ onTracked }) {
                     </h2>
 
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Search for a role to see available opportunities.
+                      Your recommended jobs will appear here based on your interests.
                     </p>
 
                   </div>
@@ -638,12 +991,12 @@ function DiscoveryPage({ onTracked }) {
                 </div>
 
                 <h3 className="mt-5 text-[18px] font-semibold text-slate-800">
-                  What are you looking for?
+                  Tell us what you're looking for
                 </h3>
 
                 <p className="mt-2 max-w-md mx-auto text-[12px] leading-5 text-slate-400">
-                  Tell us what you're interested in and we'll help you find
-                  relevant opportunities.
+                  Set your interests once and JobTrack will automatically
+                  find relevant opportunities for you.
                 </p>
 
                 <button
@@ -756,6 +1109,37 @@ function DiscoveryPage({ onTracked }) {
 
             </div>
 
+            {results.length > 0 && (
+              <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1 || loading}
+                  onClick={handlePreviousPage}
+                  className="h-10 px-5 rounded-xl border border-slate-200 bg-white text-slate-600 text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-50 transition-colors"
+                >
+                  Previous
+                </button>
+
+                <div className="min-w-[110px] text-center">
+                  <p className="text-[11px] font-semibold text-slate-700">
+                    Page {currentPage}
+                  </p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">
+                    {results.length} jobs shown
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!hasNextPage || loading}
+                  onClick={handleNextPage}
+                  className="h-10 px-5 rounded-xl bg-[#111827] text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-emerald-600 transition-colors"
+                >
+                  Next 30 jobs
+                </button>
+              </div>
+            )}
+
           </section>
         )}
 
@@ -767,7 +1151,7 @@ function DiscoveryPage({ onTracked }) {
           <div className="mt-7 flex items-center justify-between">
 
             <p className="text-[10px] text-slate-400">
-              Showing {results.length} opportunities
+              Showing {results.length} opportunities · Page {currentPage}
             </p>
 
             <p className="text-[10px] uppercase tracking-[0.12em] font-semibold text-slate-300">
