@@ -188,7 +188,64 @@ function TrackerPage({
   ========================================================== */
 
   return (
-    <div className="min-h-screen bg-[#f7f8fc] text-[#111827]">
+    <>
+      {/* 
+        Tracker-specific button override.
+        Some global styles in the application can override Tailwind's
+        text/background utilities on <a>/<button> elements. These rules are
+        intentionally scoped to the tracker Add Application controls.
+      */}
+      <style>{`
+        .jobtrack-tracker-add-application-header {
+          background: #ffffff !important;
+          color: #111827 !important;
+          -webkit-text-fill-color: #111827 !important;
+        }
+
+        .jobtrack-tracker-add-application-header svg {
+          color: #111827 !important;
+          stroke: #111827 !important;
+        }
+
+        .jobtrack-tracker-add-application-header:hover {
+          background: #f5f3ff !important;
+          color: #6d28d9 !important;
+          -webkit-text-fill-color: #6d28d9 !important;
+        }
+
+        .jobtrack-tracker-add-application-header:hover svg {
+          color: #6d28d9 !important;
+          stroke: #6d28d9 !important;
+        }
+
+        .jobtrack-tracker-add-application-empty,
+        .jobtrack-tracker-add-application-floating {
+          background: #111827 !important;
+          color: #ffffff !important;
+          -webkit-text-fill-color: #ffffff !important;
+        }
+
+        .jobtrack-tracker-add-application-empty svg,
+        .jobtrack-tracker-add-application-floating svg {
+          color: #ffffff !important;
+          stroke: #ffffff !important;
+        }
+
+        .jobtrack-tracker-add-application-empty:hover,
+        .jobtrack-tracker-add-application-floating:hover {
+          background: #7c3aed !important;
+          color: #ffffff !important;
+          -webkit-text-fill-color: #ffffff !important;
+        }
+
+        .jobtrack-tracker-add-application-empty:hover svg,
+        .jobtrack-tracker-add-application-floating:hover svg {
+          color: #ffffff !important;
+          stroke: #ffffff !important;
+        }
+      `}</style>
+
+      <div className="min-h-screen bg-[#f7f8fc] text-[#111827]">
 
       <main className="w-full max-w-[1800px] mx-auto px-5 sm:px-7 lg:px-9 xl:px-12 py-7 lg:py-9">
 
@@ -238,6 +295,7 @@ function TrackerPage({
               <Link
                 to="/"
                 className="
+                  jobtrack-tracker-add-application-header
                   inline-flex
                   items-center
                   justify-center
@@ -572,6 +630,7 @@ function TrackerPage({
       <Link
         to="/"
         className="
+          jobtrack-tracker-add-application-floating
           fixed
           bottom-6
           right-6
@@ -599,7 +658,8 @@ function TrackerPage({
 
       </Link>
 
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -1285,6 +1345,7 @@ function EmptyState({ hasApplications }) {
         <Link
           to="/"
           className="
+            jobtrack-tracker-add-application-empty
             inline-flex
             items-center
             gap-2

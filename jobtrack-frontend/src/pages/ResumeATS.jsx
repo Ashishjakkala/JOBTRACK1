@@ -154,6 +154,20 @@ function ResumeATS() {
 
   const handleCreateResume = () => navigate("/resume-ats/create");
 
+  const handleResumeSelection = (resumeId) => {
+    const nextResumeId = String(resumeId);
+
+    // A score belongs to the resume + Job Description that produced it.
+    // Changing resumes must never keep showing the previous result.
+    if (nextResumeId !== String(selectedResumeId)) {
+      setSelectedResumeId(nextResumeId);
+      setAnalysis(null);
+      setJobDescription("");
+      setTailoredResume(null);
+      localStorage.removeItem(ANALYSIS_STORAGE_KEY);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
 
@@ -214,24 +228,9 @@ function ResumeATS() {
     loadResumes();
     loadApplication();
 
-    try {
-      const savedAnalysis = localStorage.getItem(ANALYSIS_STORAGE_KEY);
-      if (savedAnalysis) {
-        const parsed = JSON.parse(savedAnalysis);
-
-        if (parsed.analysis?.keyword_score !== undefined) {
-          // Restore the previous ATS result, but NEVER restore the Job Description
-          // from localStorage. A Job Description is temporary input and should
-          // start empty after a page refresh or a new login session.
-          setAnalysis(parsed.analysis);
-        } else {
-          localStorage.removeItem(ANALYSIS_STORAGE_KEY);
-        }
-      }
-    } catch {
-      // Ignore malformed local analysis data.
-      localStorage.removeItem(ANALYSIS_STORAGE_KEY);
-    }
+    // ATS results are intentionally page/session state.
+    // A fresh visit or browser refresh starts with no previous score.
+    localStorage.removeItem(ANALYSIS_STORAGE_KEY);
 
     return () => {
       cancelled = true;
@@ -274,14 +273,8 @@ function ResumeATS() {
         }));
       }
 
-      localStorage.setItem(
-        ANALYSIS_STORAGE_KEY,
-        JSON.stringify({
-          resumeId: selectedResume.id,
-          jobDescription,
-          analysis: result,
-        })
-      );
+      // Do not persist ATS results. They are specific to this testing session.
+      localStorage.removeItem(ANALYSIS_STORAGE_KEY);
     } catch (requestError) {
       const message =
         requestError.response?.data?.detail ||
@@ -370,9 +363,24 @@ function ResumeATS() {
       const response = await client.get("/resumes/");
       const items = Array.isArray(response.data) ? response.data : response.data?.results || [];
       setResumes(items);
-      if (items.length && !items.some((item) => String(item.id) === String(selectedResumeId))) {
-        setSelectedResumeId(String(items[0].id));
+
+      if (items.length) {
+        const currentResumeStillExists = items.some(
+          (item) => String(item.id) === String(selectedResumeId)
+        );
+
+        if (!currentResumeStillExists) {
+          setSelectedResumeId(String(items[0].id));
+        }
+      } else {
+        setSelectedResumeId("");
       }
+
+      // Explicit refresh starts a clean ATS testing state.
+      setAnalysis(null);
+      setJobDescription("");
+      setTailoredResume(null);
+      localStorage.removeItem(ANALYSIS_STORAGE_KEY);
     } catch {
       setError("Could not refresh your resumes.");
     } finally {
@@ -605,7 +613,7 @@ function ResumeATS() {
                 {resumes.map((resume) => {
                   const active = String(resume.id) === String(selectedResumeId);
                   return (
-                    <button key={resume.id} type="button" onClick={() => setSelectedResumeId(String(resume.id))} className={`w-full rounded-xl border p-4 text-left transition ${active ? "border-[#1B2A4A] bg-[#EEF1F8]" : "border-[#E3DACB] bg-white hover:border-[#B8925A]"}`}>
+                    <button key={resume.id} type="button" onClick={() => handleResumeSelection(resume.id)} className={`w-full rounded-xl border p-4 text-left transition ${active ? "border-[#1B2A4A] bg-[#EEF1F8]" : "border-[#E3DACB] bg-white hover:border-[#B8925A]"}`}>
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold text-[#1B2A4A]">{resume.title || "My Resume"}</p>
