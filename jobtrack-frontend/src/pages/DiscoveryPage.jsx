@@ -24,6 +24,18 @@ const QUICK_FILTERS = [
   { label: "Backend", value: "backend" },
 ];
 
+const POSTED_FILTERS = [
+  { label: "Any time", value: "any" },
+  { label: "Last 24 hours", value: "24h" },
+  { label: "Last 48 hours", value: "48h" },
+];
+
+const EXPERIENCE_FILTERS = [
+  { label: "All experience levels", value: "all" },
+  { label: "Freshers", value: "freshers" },
+  { label: "Experienced", value: "experienced" },
+];
+
 const ACCENTS = [
   "border-l-emerald-500",
   "border-l-violet-500",
@@ -49,6 +61,14 @@ function DiscoveryPage({ onTracked }) {
   const [matchResult, setMatchResult] = useState(null);
   const [matchLoading, setMatchLoading] = useState(false);
   const [matchError, setMatchError] = useState("");
+
+  // ============================================================
+  // DISCOVERY FILTERS
+  // ============================================================
+
+  const [showFilters, setShowFilters] = useState(false);
+  const [postedFilter, setPostedFilter] = useState("any");
+  const [experienceFilter, setExperienceFilter] = useState("all");
 
   // ============================================================
   // INTEREST ONBOARDING
@@ -317,9 +337,204 @@ function DiscoveryPage({ onTracked }) {
     setShowInterestPopup(false);
   };
 
+  // ============================================================
+  // JOB NORMALIZATION / DEDUPLICATION
+  // ============================================================
+
+  const normalizeJobText = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .replace(/https?:\/\/[^\s]+/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  const getJobIdentityKeys = (job) => {
+    const keys = [];
+
+    const adzunaId = String(job?.adzuna_ref || "").trim();
+    if (adzunaId) {
+      keys.push(`adzuna:${adzunaId}`);
+    }
+
+    const normalizedUrl = String(job?.url || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[?#].*$/, "")
+      .replace(/\/$/, "");
+
+    if (normalizedUrl) {
+      keys.push(`url:${normalizedUrl}`);
+    }
+
+    const title = normalizeJobText(job?.title);
+    const company = normalizeJobText(job?.company);
+    const location = normalizeJobText(job?.location);
+
+    if (title && company) {
+      keys.push(`job:${title}|${company}|${location}`);
+    }
+
+    return keys;
+  };
+
+  const dedupeJobs = (jobs) => {
+    const seen = new Set();
+    const unique = [];
+
+    for (const job of Array.isArray(jobs) ? jobs : []) {
+      const identityKeys = getJobIdentityKeys(job);
+
+      // A duplicate is removed when ANY strong identity matches.
+      // This catches the same posting even when Adzuna gives it
+      // different IDs/URLs during different interest/location queries.
+      if (
+        identityKeys.length === 0 ||
+        identityKeys.some((key) => seen.has(key))
+      ) {
+        continue;
+      }
+
+      identityKeys.forEach((key) => seen.add(key));
+      unique.push(job);
+    }
+
+    return unique;
+  };
+
+  // ============================================================
+  // EXPERIENCE / RECENCY CLASSIFICATION
+  // ============================================================
+
+  const getJobCreatedDate = (job) => {
+    const raw =
+      job?.created ||
+      job?.created_at ||
+      job?.date ||
+      job?.posted_at ||
+      job?.createdAt;
+
+    if (!raw) {
+      return null;
+    }
+
+    const date = new Date(raw);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+
+  const isWithinPostedWindow = (job, filter) => {
+    if (filter === "any") {
+      return true;
+    }
+
+    const created = getJobCreatedDate(job);
+
+    // Some older/search API responses do not expose Adzuna's
+    // created timestamp. Do not incorrectly hide those jobs.
+    if (!created) {
+      return true;
+    }
+
+    const hours = filter === "24h" ? 24 : 48;
+    const ageMs = Date.now() - created.getTime();
+
+    return ageMs >= 0 && ageMs <= hours * 60 * 60 * 1000;
+  };
+
+  const getExperienceLevel = (job) => {
+    const text = normalizeJobText(
+      [
+        job?.title,
+        job?.description,
+        job?.category,
+      ].join(" ")
+    );
+
+    const fresherPatterns = [
+      /\bfresher\b/,
+      /\bfreshers\b/,
+      /entry level/,
+      /entry level job/,
+      /graduate role/,
+      /recent graduate/,
+      /new graduate/,
+      /no experience/,
+      /without experience/,
+      /0 1 year/,
+      /0 2 year/,
+      /0 to 1 year/,
+      /0 to 2 year/,
+      /junior developer/,
+      /junior engineer/,
+      /trainee/,
+      /internship/,
+      /intern role/,
+    ];
+
+    const experiencedPatterns = [
+      /\bsenior\b/,
+      /\blead\b/,
+      /\bprincipal\b/,
+      /\bmanager\b/,
+      /\barchitect\b/,
+      /\bdirector\b/,
+      /2 years? experience/,
+      /3 years? experience/,
+      /4 years? experience/,
+      /5 years? experience/,
+      /6 years? experience/,
+      /7 years? experience/,
+      /8 years? experience/,
+      /9 years? experience/,
+      /10 years? experience/,
+      /2  years/,
+      /3  years/,
+      /4  years/,
+      /5  years/,
+      /2 plus years/,
+      /3 plus years/,
+      /4 plus years/,
+      /5 plus years/,
+    ];
+
+    if (fresherPatterns.some((pattern) => pattern.test(text))) {
+      return "freshers";
+    }
+
+    if (experiencedPatterns.some((pattern) => pattern.test(text))) {
+      return "experienced";
+    }
+
+    return "unknown";
+  };
+
+  const matchesExperienceFilter = (job, filter) => {
+    if (filter === "all") {
+      return true;
+    }
+
+    const level = getExperienceLevel(job);
+
+    if (filter === "freshers") {
+      return level === "freshers";
+    }
+
+    if (filter === "experienced") {
+      return level === "experienced";
+    }
+
+    return true;
+  };
+
+  // Filtering is performed by the backend so selecting a filter fetches
+  // matching jobs from Adzuna instead of filtering only the currently loaded
+  // page in the browser.
+  const getFilteredResults = (jobs) => dedupeJobs(jobs);
+
   const loadRecommendedJobsFromLocalPreferences = async (
     preferences,
-    page = 1
+    page = 1,
+    posted = postedFilter,
+    experience = experienceFilter
   ) => {
     const interests = Array.isArray(preferences?.interests)
       ? preferences.interests.filter(Boolean)
@@ -345,15 +560,19 @@ function DiscoveryPage({ onTracked }) {
       const response = await client.get("/jobs/recommended/", {
         params: {
           page,
+          posted,
+          experience,
         },
       });
 
       const data = response.data || {};
 
       setResults(
-        Array.isArray(data.results)
-          ? data.results
-          : []
+        dedupeJobs(
+          Array.isArray(data.results)
+            ? data.results
+            : []
+        )
       );
       setCurrentPage(
         Number(data.page || page)
@@ -377,7 +596,11 @@ function DiscoveryPage({ onTracked }) {
     }
   };
 
-  const loadRecommendedJobs = async (page = 1) => {
+  const loadRecommendedJobs = async (
+    page = 1,
+    posted = postedFilter,
+    experience = experienceFilter
+  ) => {
     setLoading(true);
     setSearched(true);
     setError("");
@@ -386,6 +609,8 @@ function DiscoveryPage({ onTracked }) {
       const res = await client.get("/jobs/recommended/", {
         params: {
           page,
+          posted,
+          experience,
         },
       });
       const data = res.data || {};
@@ -449,9 +674,11 @@ function DiscoveryPage({ onTracked }) {
       );
 
       setResults(
-        Array.isArray(data.results)
-          ? data.results
-          : []
+        dedupeJobs(
+          Array.isArray(data.results)
+            ? data.results
+            : []
+        )
       );
 
       setCurrentPage(
@@ -500,16 +727,109 @@ function DiscoveryPage({ onTracked }) {
     }
   };
 
-  useEffect(() => {
+  // ============================================================
+  // INITIAL DISCOVERY / NEW USER ONBOARDING
+  // ============================================================
+
+  const loadInitialDiscovery = async () => {
     loadInterestOnboarding();
-    loadRecommendedJobs(1);
+
+    // Check the real saved preferences first. Do not treat an empty
+    // recommendation response as a searched state for a brand-new user.
+    // A new user should see the onboarding Start exploring card instead.
+    try {
+      const response = await client.get("/jobs/preferences/");
+      const preferences = response.data || {};
+      const interests = Array.isArray(preferences.interests)
+        ? preferences.interests.filter(Boolean)
+        : [];
+      const locations = normalizeLocations(
+        preferences.locations ?? preferences.location
+      );
+
+      if (interests.length === 0 || locations.length === 0) {
+        // The backend is the source of truth for the logged-in account.
+        // Clear browser-only preferences here so a brand-new account on the
+        // same browser cannot accidentally inherit another account's jobs.
+        localStorage.removeItem(INTEREST_STORAGE_KEY);
+        localStorage.removeItem(ONBOARDING_COMPLETED_KEY);
+
+        setSearched(false);
+        setResults([]);
+        setHasNextPage(false);
+        setTotalAvailable(0);
+        setSelectedInterests([]);
+        setInterestLocations([""]);
+        setInterestWorkType("full-time");
+        return;
+      }
+
+      // Keep localStorage synchronized with the authenticated user's
+      // backend preferences for popup reopening and offline fallback.
+      localStorage.setItem(
+        INTEREST_STORAGE_KEY,
+        JSON.stringify({
+          interests,
+          locations,
+          location: locations.join(" || "),
+          work_type: preferences.work_type || "full-time",
+        })
+      );
+      localStorage.setItem(ONBOARDING_COMPLETED_KEY, "true");
+
+      setSelectedInterests(interests);
+      setInterestLocations(locations);
+      setInterestWorkType(preferences.work_type || "full-time");
+
+      await loadRecommendedJobs(1);
+    } catch (err) {
+      // If the preferences endpoint is unavailable, fall back to the
+      // browser-saved preferences. If neither exists, show onboarding.
+      const saved = localStorage.getItem(INTEREST_STORAGE_KEY);
+
+      if (saved) {
+        try {
+          const preferences = JSON.parse(saved);
+          const interests = Array.isArray(preferences.interests)
+            ? preferences.interests.filter(Boolean)
+            : [];
+          const locations = normalizeLocations(
+            preferences.locations ?? preferences.location
+          );
+
+          if (interests.length > 0 && locations.length > 0) {
+            setSelectedInterests(interests);
+            setInterestLocations(locations);
+            setInterestWorkType(preferences.work_type || "full-time");
+            await loadRecommendedJobsFromLocalPreferences(
+              preferences,
+              1
+            );
+            return;
+          }
+        } catch {
+          // Invalid local preferences: continue to onboarding state.
+        }
+      }
+
+      setSearched(false);
+      setResults([]);
+      setHasNextPage(false);
+      setTotalAvailable(0);
+    }
+  };
+
+  useEffect(() => {
+    loadInitialDiscovery();
   }, []);
 
   const runSearch = (
     q = query,
     loc = location,
     workType = interestWorkType,
-    page = 1
+    page = 1,
+    posted = postedFilter,
+    experience = experienceFilter
   ) => {
     const cleanQuery = String(q || "").trim();
 
@@ -530,15 +850,19 @@ function DiscoveryPage({ onTracked }) {
           location: String(loc || "").trim(),
           work_type: workType,
           page,
+          posted,
+          experience,
         },
       })
       .then((res) => {
         const data = res.data || {};
 
         setResults(
-          Array.isArray(data.results)
-            ? data.results
-            : []
+          dedupeJobs(
+            Array.isArray(data.results)
+              ? data.results
+              : []
+          )
         );
         setHasNextPage(
           Boolean(
@@ -741,6 +1065,17 @@ function DiscoveryPage({ onTracked }) {
     setMatchResult(null);
     setMatchError("");
   };
+
+  const clearDiscoveryFilters = () => {
+    setPostedFilter("any");
+    setExperienceFilter("all");
+  };
+
+  const activeFilterCount =
+    (postedFilter !== "any" ? 1 : 0) +
+    (experienceFilter !== "all" ? 1 : 0);
+
+  const visibleResults = getFilteredResults(results);
 
   return (
     <>
@@ -1183,9 +1518,11 @@ function DiscoveryPage({ onTracked }) {
 
                     {!loading && (
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        {totalAvailable > 0
-                          ? `${totalAvailable} opportunities available`
-                          : `${results.length} opportunities found`}
+                        {activeFilterCount > 0
+                          ? `${visibleResults.length} matching opportunities`
+                          : totalAvailable > 0
+                            ? `${totalAvailable} opportunities available`
+                            : `${visibleResults.length} opportunities found`}
                       </p>
                     )}
 
@@ -1196,17 +1533,146 @@ function DiscoveryPage({ onTracked }) {
               </div>
 
               {!loading && (
-                <button
-                  type="button"
-                  onClick={openInterestPreferences}
-                  className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-[10px] font-semibold hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-colors"
-                >
-                  Change interests
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters((prev) => !prev)}
+                    className={`relative h-9 px-3.5 rounded-lg border text-[10px] font-semibold transition-colors inline-flex items-center gap-1.5 ${
+                      activeFilterCount > 0
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
+                    }`}
+                  >
+                    <SlidersHorizontal size={13} />
+                    Filters
+                    {activeFilterCount > 0 && (
+                      <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[9px] font-bold text-white">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openInterestPreferences}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-[10px] font-semibold hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-colors"
+                  >
+                    Change interests
+                  </button>
+                </div>
               )}
 
             </div>
 
+          </section>
+        )}
+
+        {/* ============================================================
+            DISCOVERY FILTER PANEL
+        ============================================================ */}
+
+        {showFilters && searched && (
+          <section className="mt-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                <div className="grid flex-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                      Posted
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {POSTED_FILTERS.map((filter) => (
+                        <button
+                          key={filter.value}
+                          type="button"
+                          onClick={() => {
+                            setPostedFilter(filter.value);
+                            if (query.trim()) {
+                              runSearch(
+                                query.trim(),
+                                location.trim(),
+                                interestWorkType,
+                                1,
+                                filter.value,
+                                experienceFilter
+                              );
+                            } else {
+                              loadRecommendedJobs(1, filter.value, experienceFilter);
+                            }
+                          }}
+                          className={`h-9 rounded-lg border px-3.5 text-[10px] font-semibold transition-colors ${
+                            postedFilter === filter.value
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-emerald-50"
+                          }`}
+                        >
+                          {filter.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                      Experience
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {EXPERIENCE_FILTERS.map((filter) => (
+                        <button
+                          key={filter.value}
+                          type="button"
+                          onClick={() => {
+                            setExperienceFilter(filter.value);
+                            if (query.trim()) {
+                              runSearch(
+                                query.trim(),
+                                location.trim(),
+                                interestWorkType,
+                                1,
+                                postedFilter,
+                                filter.value
+                              );
+                            } else {
+                              loadRecommendedJobs(1, postedFilter, filter.value);
+                            }
+                          }}
+                          className={`h-9 rounded-lg border px-3.5 text-[10px] font-semibold transition-colors ${
+                            experienceFilter === filter.value
+                              ? "border-violet-200 bg-violet-50 text-violet-700"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-violet-200 hover:bg-violet-50"
+                          }`}
+                        >
+                          {filter.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <p className="text-[10px] text-slate-400">
+                    {visibleResults.length} matching jobs on this page
+                  </p>
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearDiscoveryFilters}
+                      className="text-[10px] font-bold text-slate-500 hover:text-emerald-700"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {postedFilter !== "any" && (
+                <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-[10px] leading-5 text-slate-500">
+                  Recent-post filters use the posting timestamp returned by the
+                  job source. If a result does not include a posting timestamp,
+                  JobTrack keeps it visible rather than guessing its age.
+                </p>
+              )}
+            </div>
           </section>
         )}
 
@@ -1329,7 +1795,7 @@ function DiscoveryPage({ onTracked }) {
             NO RESULTS
         ============================================================ */}
 
-        {!loading && searched && results.length === 0 && (
+        {!loading && searched && visibleResults.length === 0 && (
           <section className="mt-5">
 
             <div className="bg-white border border-slate-200 rounded-2xl py-16 px-6 text-center">
@@ -1360,12 +1826,12 @@ function DiscoveryPage({ onTracked }) {
             JOB RESULTS
         ============================================================ */}
 
-        {!loading && results.length > 0 && (
+        {!loading && visibleResults.length > 0 && (
           <section className="mt-5">
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
-              {results.map((job, index) => (
+              {visibleResults.map((job, index) => (
                 <JobCard
                   key={job.adzuna_ref || job.id || index}
                   job={job}
@@ -1379,7 +1845,7 @@ function DiscoveryPage({ onTracked }) {
 
             </div>
 
-            {results.length > 0 && (
+            {visibleResults.length > 0 && (
               <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button
                   type="button"
@@ -1395,7 +1861,7 @@ function DiscoveryPage({ onTracked }) {
                     Page {currentPage}
                   </p>
                   <p className="text-[10px] text-slate-400 mt-0.5">
-                    {results.length} jobs shown
+                    {visibleResults.length} jobs shown
                   </p>
                 </div>
 
@@ -1405,7 +1871,7 @@ function DiscoveryPage({ onTracked }) {
                   onClick={handleNextPage}
                   className="h-10 px-5 rounded-xl bg-[#111827] text-white text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-emerald-600 transition-colors"
                 >
-                  Next 30 jobs
+                  Next jobs
                 </button>
               </div>
             )}
@@ -1417,11 +1883,11 @@ function DiscoveryPage({ onTracked }) {
             FOOTER
         ============================================================ */}
 
-        {results.length > 0 && !loading && (
+        {visibleResults.length > 0 && !loading && (
           <div className="mt-7 flex items-center justify-between">
 
             <p className="text-[10px] text-slate-400">
-              Showing {results.length} opportunities · Page {currentPage}
+              Showing {visibleResults.length} opportunities · Page {currentPage}
             </p>
 
             <p className="text-[10px] uppercase tracking-[0.12em] font-semibold text-slate-300">

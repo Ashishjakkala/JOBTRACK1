@@ -39,6 +39,7 @@ import MaintenancePage from "./pages/MaintenancePage";
 
 import ResumeATS from "./pages/ResumeATS";
 import ResumeBuilder from "./pages/ResumeBuilder";
+import MyResumes from "./pages/MyResumes";
 
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminUsers from "./pages/AdminUsers";
@@ -47,7 +48,6 @@ import AdminSubscriptions from "./pages/AdminSubscriptions";
 import AdminPayments from "./pages/AdminPayments";
 import AdminAnalytics from "./pages/AdminAnalytics";
 import AdminSettings from "./pages/AdminSettings";
-import AdminAIAnalytics from "./pages/AdminAIAnalytics";
 
 import "./App.css";
 
@@ -126,10 +126,6 @@ function AdminRoute({ user, page = "dashboard" }) {
     return <AdminSettings />;
   }
 
-  if (page === "ai-analytics") {
-    return <AdminAIAnalytics />;
-  }
-
   // ------------------------------------------------------------
   // 4. Default admin page
   // ------------------------------------------------------------
@@ -174,6 +170,10 @@ function AuthenticatedApp({
      --------------------------------------------------------- */
 
   const loadApplications = () => {
+    if (isAdmin) {
+      return;
+    }
+
     client
       .get("/applications/")
       .then((res) => {
@@ -184,9 +184,17 @@ function AuthenticatedApp({
       .catch((err) => {
         console.log(err);
 
-        // Django returns 403 to normal users when Maintenance Mode
-        // is enabled. Admin users are allowed to continue.
-        if (err?.response?.status === 403 && !isAdmin) {
+        const status = err?.response?.status;
+        const detail =
+          err?.response?.data?.detail ||
+          err?.response?.data?.message ||
+          "";
+
+        // The backend returns 403 while maintenance mode is enabled.
+        // For a normal user, the protected applications request is our
+        // maintenance gate. Switch the entire authenticated shell to
+        // the dedicated maintenance page.
+        if (status === 403 && !isAdmin) {
           setMaintenanceMode(true);
           setError("");
           return;
@@ -195,13 +203,6 @@ function AuthenticatedApp({
         setError("Could not load applications.");
       });
   };
-
-
-  useEffect(() => {
-    if (!isAdmin) {
-      loadApplications();
-    }
-  }, [isAdmin]);
 
 
   /* ---------------------------------------------------------
@@ -507,6 +508,13 @@ function AuthenticatedApp({
             }
           />
 
+          <Route
+            path="/resume-ats/my-resumes"
+            element={
+              <MyResumes />
+            }
+          />
+
 
           {/* =================================================
               ANALYTICS
@@ -596,6 +604,7 @@ function AuthenticatedApp({
               />
             }
           />
+
           <Route
             path="/admin/subscriptions"
             element={
@@ -605,6 +614,7 @@ function AuthenticatedApp({
               />
             }
           />
+
           <Route
             path="/admin/payments"
             element={
@@ -614,6 +624,7 @@ function AuthenticatedApp({
               />
             }
           />
+
           <Route
             path="/admin/analytics"
             element={
@@ -629,16 +640,6 @@ function AuthenticatedApp({
               <AdminRoute
                 user={user}
                 page="settings"
-              />
-            }
-          />
-
-          <Route
-            path="/admin/ai-analytics"
-            element={
-              <AdminRoute
-                user={user}
-                page="ai-analytics"
               />
             }
           />

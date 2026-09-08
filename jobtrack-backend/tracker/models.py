@@ -45,6 +45,14 @@ class UserProfile(models.Model):
         blank=True
     )
 
+    # Stores the compressed profile image as a data URL.
+    # The image is owned by this UserProfile, so it is account-specific
+    # instead of being shared through a browser-wide localStorage key.
+    profile_photo = models.TextField(
+        blank=True,
+        default=""
+    )
+
     def __str__(self):
         return f"Profile - {self.user.username}"
 

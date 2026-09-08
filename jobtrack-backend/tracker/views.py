@@ -44,6 +44,7 @@ from pypdf import PdfReader
 from docx import Document
 from django.utils import timezone
 from datetime import timedelta,datetime
+from pathlib import Path
 
 from .models import (
     Application,
@@ -484,13 +485,48 @@ Rules:
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    # Resume Builder imports remain review-first: the builder receives the
+    # parsed JSON and the user explicitly clicks Save Draft.
+    #
+    # ATS imports are different: the user is importing an already-finished
+    # resume specifically so it becomes available in the Choose a resume list.
+    # The frontend opts into persistence with save_to_library=true.
+    save_to_library = str(
+        request.data.get("save_to_library", "")
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    saved_resume = None
+
+    if save_to_library:
+        title = (
+            str(resume_data.get("resumeTitle", "")).strip()
+            or Path(uploaded_file.name or "Imported Resume").stem
+            or "Imported Resume"
+        )
+
+        saved_resume = Resume.objects.create(
+            user=request.user,
+            title=title[:255],
+            data=resume_data,
+        )
+
     return Response(
         {
             "filename": uploaded_file.name,
             "data": resume_data,
-            "message": "Resume imported successfully. Review the fields before saving.",
+            "resume": (
+                ResumeSerializer(saved_resume).data
+                if saved_resume
+                else None
+            ),
+            "saved_to_library": bool(saved_resume),
+            "message": (
+                "Resume imported and saved to your JobTrack library."
+                if saved_resume
+                else "Resume imported successfully. Review the fields before saving."
+            ),
         },
-        status=status.HTTP_200_OK,
+        status=status.HTTP_201_CREATED if saved_resume else status.HTTP_200_OK,
     )
 
 
@@ -716,12 +752,13 @@ JOB DESCRIPTION:
 # AI CAREER COPILOT
 # ============================================================
 
-@api_view(["GET", "POST"])
+@api_view(["GET", "POST", "DELETE"])
 @permission_classes([PlatformAccessPermission])
 def career_copilot(request):
     """
     GET: return the current career goal and latest generated plan.
     POST: save a target role/time horizon and generate a fresh plan.
+    DELETE: permanently clear the authenticated user's Career Copilot plan and goal.
     """
 
     if request.method == "GET":
@@ -740,6 +777,26 @@ def career_copilot(request):
                 if latest_plan else None
             ),
         })
+
+    if request.method == "DELETE":
+        # Delete plans first, then the goal. This keeps the operation explicit
+        # and avoids leaving orphaned Career Copilot data behind.
+        deleted_plans, _ = CareerCopilotPlan.objects.filter(
+            user=request.user
+        ).delete()
+
+        deleted_goal, _ = CareerGoal.objects.filter(
+            user=request.user
+        ).delete()
+
+        return Response(
+            {
+                "detail": "Career Copilot plan cleared successfully.",
+                "deleted_plans": deleted_plans,
+                "deleted_goal": deleted_goal,
+            },
+            status=status.HTTP_200_OK,
+        )
 
     target_role = str(request.data.get("target_role", "")).strip()
     days = request.data.get("days", 90)
@@ -2621,32 +2678,27 @@ def job_preferences(request):
 @permission_classes([PlatformAccessPermission])
 def recommended_jobs(request):
     """
-    Return personalized jobs using up to 5 interests and up to 3
-    preferred locations.
+    Return personalized jobs using saved interests/locations.
 
-    Each interest/location pair is queried independently. Results are
-    scored using title/description matches, deduplicated, sorted by
-    relevance, and paginated at 30 jobs per page.
+    Optional filters:
+      posted=24h | 48h
+      experience=freshers | experienced
+
+    Recent filters are applied at the Adzuna request level and verified
+    against the listing's `created` timestamp. Experience filters are
+    applied locally because Adzuna does not provide a consistent
+    fresher/experienced filter.
     """
-
     preference = (
-        JobPreference.objects
-        .filter(user=request.user)
-        .first()
+        JobPreference.objects.filter(user=request.user).first()
     )
 
     if not preference:
         return Response({
-            "results": [],
-            "count": 0,
-            "total_available": 0,
-            "page": 1,
-            "has_next": False,
-            "onboarding_required": True,
-            "interests": [],
-            "locations": [],
-            "location": "",
-            "work_type": "",
+            "results": [], "count": 0, "total_available": 0,
+            "page": 1, "page_size": 30, "has_next": False,
+            "onboarding_required": True, "interests": [], "locations": [],
+            "location": "", "work_type": "", "posted": "", "experience": "",
         })
 
     interests = [
@@ -2655,54 +2707,51 @@ def recommended_jobs(request):
         if str(item).strip()
     ][:5]
 
-    raw_location = str(
-        getattr(preference, "location", "") or ""
-    ).strip()
-
-    # New format: "City A || City B || City C"
-    # Legacy users may still have one normal location string.
+    raw_location = str(getattr(preference, "location", "") or "").strip()
     locations = [
-        item.strip()
-        for item in raw_location.split("||")
-        if item.strip()
+        item.strip() for item in raw_location.split("||") if item.strip()
     ][:3]
 
-    work_type = str(
-        getattr(preference, "work_type", "") or ""
-    ).strip()
+    work_type = str(getattr(preference, "work_type", "") or "").strip()
+
+    posted_filter = str(
+        request.GET.get("posted", "")
+        or request.GET.get("posted_within", "")
+    ).strip().lower()
+    if posted_filter not in {"24h", "48h"}:
+        posted_filter = ""
+
+    experience_filter = str(
+        request.GET.get("experience", "")
+    ).strip().lower()
+    if experience_filter in {"fresher", "entry", "entry-level", "entry_level"}:
+        experience_filter = "freshers"
+    elif experience_filter in {"experience", "exp"}:
+        experience_filter = "experienced"
+    elif experience_filter not in {"freshers", "experienced"}:
+        experience_filter = ""
 
     if interests and not preference.onboarding_completed:
         preference.onboarding_completed = True
-        preference.save(
-            update_fields=["onboarding_completed"]
-        )
+        preference.save(update_fields=["onboarding_completed"])
 
     if not interests or not locations:
         return Response({
-            "results": [],
-            "count": 0,
-            "total_available": 0,
-            "page": 1,
-            "has_next": False,
+            "results": [], "count": 0, "total_available": 0,
+            "page": 1, "page_size": 30, "has_next": False,
             "onboarding_required": True,
-            "interests": interests,
-            "locations": locations,
-            "location": " || ".join(locations),
-            "work_type": work_type,
+            "interests": interests, "locations": locations,
+            "location": " || ".join(locations), "work_type": work_type,
+            "posted": posted_filter, "experience": experience_filter,
         })
 
     try:
-        page = max(
-            1,
-            int(request.GET.get("page", "1"))
-        )
+        page = max(1, int(request.GET.get("page", "1")))
     except (TypeError, ValueError):
         page = 1
 
     page_size = 30
 
-    # Search phrases are deliberately role-oriented instead of just
-    # sending raw skill names. This improves result relevance.
     interest_queries = {
         "Python": "Python developer",
         "Django": "Django developer",
@@ -2721,14 +2770,83 @@ def recommended_jobs(request):
     }
 
     def query_for_interest(interest):
-        return interest_queries.get(
-            interest,
-            f"{interest} jobs"
+        return interest_queries.get(interest, f"{interest} jobs")
+
+    # ------------------------------------------------------------
+    # EXPERIENCE CLASSIFICATION
+    # ------------------------------------------------------------
+    fresher_patterns = [
+        r"\bfresher(?:s)?\b",
+        r"\bfresh graduate\b",
+        r"\brecent graduate\b",
+        r"\bentry[\s-]?level\b",
+        r"\bjunior\b",
+        r"\btrainee\b",
+        r"\bintern(?:ship)?\b",
+        r"\bno experience\b",
+        r"\b0\s*(?:-|to)?\s*1\s*(?:years?|yrs?)\b",
+        r"\b0\s*(?:-|to)\s*2\s*(?:years?|yrs?)\b",
+        r"\b1\s*(?:-|to)\s*2\s*(?:years?|yrs?)\b",
+    ]
+
+    experienced_patterns = [
+        r"\bsenior\b",
+        r"\blead\b",
+        r"\bprincipal\b",
+        r"\barchitect\b",
+        r"\bmanager\b",
+        r"\bexperienced\b",
+        r"\bmid[\s-]?level\b",
+        r"\b[2-9]\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
+        r"\b1[0-9]\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience\b",
+    ]
+
+    def experience_matches(job):
+        if not experience_filter:
+            return True
+
+        title = str(job.get("title") or "")
+        description = str(job.get("description") or "")
+        title_lower = title.lower()
+        text_lower = f"{title} {description}".lower()
+
+        if experience_filter == "freshers":
+            # Strong seniority in the title must override a generic
+            # "graduate" mention somewhere in the description.
+            if any(re.search(pattern, title_lower)
+                   for pattern in experienced_patterns[:7]):
+                return False
+            return any(
+                re.search(pattern, text_lower)
+                for pattern in fresher_patterns
+            )
+
+        return any(
+            re.search(pattern, text_lower)
+            for pattern in experienced_patterns
         )
 
-    def fetch_jobs(pair):
-        interest, location = pair
+    def parse_created(value):
+        if not value:
+            return None
+        try:
+            raw = str(value).strip()
+            if raw.endswith("Z"):
+                raw = raw[:-1] + "+00:00"
+            parsed = datetime.fromisoformat(raw)
+            if timezone.is_naive(parsed):
+                parsed = timezone.make_aware(
+                    parsed, timezone.get_current_timezone()
+                )
+            return parsed
+        except (TypeError, ValueError, OverflowError):
+            return None
 
+    # ------------------------------------------------------------
+    # ADZUNA FETCH
+    # ------------------------------------------------------------
+    def fetch_jobs(pair, source_page):
+        interest, location = pair
         params = {
             "app_id": settings.ADZUNA_APP_ID,
             "app_key": settings.ADZUNA_APP_KEY,
@@ -2738,50 +2856,45 @@ def recommended_jobs(request):
             "content-type": "application/json",
         }
 
+        if posted_filter == "24h":
+            params["max_days_old"] = 1
+            params["sort_by"] = "date"
+        elif posted_filter == "48h":
+            params["max_days_old"] = 2
+            params["sort_by"] = "date"
+
         try:
             response = requests.get(
-                "https://api.adzuna.com/"
-                "v1/api/jobs/in/search/"
-                f"{page}",
+                "https://api.adzuna.com/v1/api/jobs/in/search/"
+                f"{source_page}",
                 params=params,
                 timeout=15,
             )
         except requests.RequestException as exc:
             return {
-                "ok": False,
-                "error": str(exc),
-                "jobs": [],
-                "source": pair,
+                "ok": False, "error": str(exc), "jobs": [],
+                "source": pair, "source_page": source_page,
             }
 
         if response.status_code != 200:
             return {
                 "ok": False,
-                "error": (
-                    f"Adzuna HTTP {response.status_code}"
-                ),
-                "jobs": [],
-                "source": pair,
+                "error": f"Adzuna HTTP {response.status_code}",
+                "jobs": [], "source": pair, "source_page": source_page,
             }
 
         try:
             data = response.json()
         except ValueError:
             return {
-                "ok": False,
-                "error": "Adzuna returned invalid JSON.",
-                "jobs": [],
-                "source": pair,
+                "ok": False, "error": "Adzuna returned invalid JSON.",
+                "jobs": [], "source": pair, "source_page": source_page,
             }
 
         return {
-            "ok": True,
-            "error": "",
-            "jobs": data.get("results", []),
-            "source": pair,
-            "source_count": int(
-                data.get("count") or 0
-            ),
+            "ok": True, "error": "", "jobs": data.get("results", []),
+            "source": pair, "source_page": source_page,
+            "source_count": int(data.get("count") or 0),
         }
 
     pairs = [
@@ -2790,21 +2903,26 @@ def recommended_jobs(request):
         for location in locations
     ]
 
-    # Parallel requests keep three locations x five interests from
-    # becoming an unnecessarily slow sequential request chain.
+    # A filtered request must start from source page 1. Otherwise page 2
+    # could be requested before local filtering and produce an empty result.
+    source_pages = [1] if (posted_filter or experience_filter) else [page]
+
+    fetch_tasks = [
+        (pair, source_page)
+        for pair in pairs
+        for source_page in source_pages
+    ]
+
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     fetched = []
-    max_workers = min(10, max(1, len(pairs)))
+    max_workers = min(10, max(1, len(fetch_tasks)))
 
-    with ThreadPoolExecutor(
-        max_workers=max_workers
-    ) as executor:
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = [
-            executor.submit(fetch_jobs, pair)
-            for pair in pairs
+            executor.submit(fetch_jobs, pair, source_page)
+            for pair, source_page in fetch_tasks
         ]
-
         for future in as_completed(futures):
             fetched.append(future.result())
 
@@ -2813,84 +2931,76 @@ def recommended_jobs(request):
     first_error = None
     total_source_count = 0
 
-    # Score title matches much more strongly than description matches.
-    # This makes "React" results rank above jobs that only mention React
-    # somewhere in a long description.
     interest_terms = {
         interest: [
             token.lower()
-            for token in re.findall(
-                r"[a-zA-Z0-9]+",
-                interest
-            )
+            for token in re.findall(r"[a-zA-Z0-9]+", interest)
             if len(token) > 1
         ]
         for interest in interests
     }
 
+    now = timezone.now()
+    recent_cutoff = None
+    if posted_filter == "24h":
+        recent_cutoff = now - timedelta(hours=24)
+    elif posted_filter == "48h":
+        recent_cutoff = now - timedelta(hours=48)
+
     for result in fetched:
         if result.get("ok"):
             had_success = True
-            total_source_count += result.get(
-                "source_count",
-                0
-            )
+            total_source_count += result.get("source_count", 0)
         elif first_error is None:
             first_error = result.get("error")
 
-        source_interest, source_location = result[
-            "source"
-        ]
+        source_interest, source_location = result["source"]
 
         for job in result.get("jobs", []):
+            created_value = job.get("created")
+
+            # If Adzuna provides a timestamp, enforce the exact window.
+            # If no timestamp is provided, retain the listing rather than
+            # guessing its age.
+            if recent_cutoff is not None:
+                created_at = parse_created(created_value)
+                if created_at is not None and created_at < recent_cutoff:
+                    continue
+
+            if not experience_matches(job):
+                continue
+
             job_id = job.get("id")
-            redirect_url = job.get(
-                "redirect_url",
-                ""
-            )
-
-            unique_key = (
-                str(job_id)
-                if job_id
-                else f"{redirect_url}|{job.get('title', '')}"
-            )
-
+            redirect_url = job.get("redirect_url", "")
             company_data = job.get("company") or {}
             location_data = job.get("location") or {}
             category_data = job.get("category") or {}
 
-            title = str(
-                job.get("title") or ""
-            )
-            description = str(
-                job.get("description") or ""
-            )
-
+            title = str(job.get("title") or "")
+            description = str(job.get("description") or "")
             title_lower = title.lower()
             description_lower = description.lower()
 
-            score = 0
-            matched_terms = []
+            unique_key = (
+                str(job_id)
+                if job_id
+                else (
+                    f"{redirect_url}|{title}|"
+                    f"{company_data.get('display_name', '')}|"
+                    f"{location_data.get('display_name', '')}"
+                )
+            )
 
-            for term in interest_terms.get(
-                source_interest,
-                []
-            ):
+            score = 0
+            for term in interest_terms.get(source_interest, []):
                 if term in title_lower:
                     score += 12
-                    matched_terms.append(term)
                 elif term in description_lower:
                     score += 2
 
-            # Prefer results actually returned for one of the user's
-            # selected locations.
             result_location = str(
-                location_data.get(
-                    "display_name",
-                    ""
-                ) or ""
+                location_data.get("display_name", "") or ""
             ).lower()
-
             requested_location = source_location.lower()
 
             if requested_location and (
@@ -2902,40 +3012,29 @@ def recommended_jobs(request):
             if source_interest.lower() in title_lower:
                 score += 10
 
+            created_at = parse_created(created_value)
+            if recent_cutoff is not None and created_at is not None:
+                score += 6
+
             candidate = {
                 "adzuna_ref": job_id,
                 "title": title,
-                "company": company_data.get(
-                    "display_name",
-                    "Unknown",
-                ),
-                "location": location_data.get(
-                    "display_name",
-                    "",
-                ),
+                "company": company_data.get("display_name", "Unknown"),
+                "location": location_data.get("display_name", ""),
                 "description": description,
                 "url": redirect_url,
-                "created": job.get("created"),
+                "created": created_value,
                 "salary_min": job.get("salary_min"),
                 "salary_max": job.get("salary_max"),
                 "contract_type": job.get("contract_type"),
-                "category": category_data.get(
-                    "label",
-                    "",
-                ),
+                "category": category_data.get("label", ""),
                 "matched_interest": source_interest,
                 "matched_location": source_location,
                 "_score": score,
             }
 
-            # If the same job appeared for multiple interests or
-            # locations, retain the highest-scoring version.
             existing = merged.get(unique_key)
-
-            if (
-                existing is None
-                or score > existing["_score"]
-            ):
+            if existing is None or score > existing["_score"]:
                 merged[unique_key] = candidate
 
     ranked = sorted(
@@ -2947,37 +3046,24 @@ def recommended_jobs(request):
         ),
     )
 
-    # Remove the internal ranking field before sending JSON.
     for job in ranked:
         job.pop("_score", None)
 
-    # Since every interest/location source is requested with 30 jobs
-    # per Adzuna page, we can paginate the merged ranked pool.
     start_index = (page - 1) * page_size
     end_index = start_index + page_size
+    page_results = ranked[start_index:end_index]
 
-    page_results = ranked[
-        start_index:end_index
-    ]
+    if posted_filter or experience_filter:
+        has_next = len(ranked) > end_index
+    else:
+        source_has_more = any(
+            result.get("source_count", 0) > page * 30
+            for result in fetched
+            if result.get("ok")
+        )
+        has_next = len(ranked) > end_index or source_has_more
 
-    # `has_next` is based on the merged pool for this page and the
-    # existence of another source page. This prevents the button from
-    # disappearing simply because one interest has fewer jobs.
-    source_has_more = any(
-        result.get("source_count", 0) > page * 30
-        for result in fetched
-        if result.get("ok")
-    )
-
-    has_next = (
-        len(ranked) > end_index
-        or source_has_more
-    )
-
-    if (
-        not had_success
-        and first_error
-    ):
+    if not had_success and first_error:
         return Response(
             {
                 "error": "Could not fetch recommended jobs.",
@@ -2986,11 +3072,14 @@ def recommended_jobs(request):
                 "count": 0,
                 "total_available": 0,
                 "page": page,
+                "page_size": page_size,
                 "has_next": False,
                 "interests": interests,
                 "locations": locations,
                 "location": " || ".join(locations),
                 "work_type": work_type,
+                "posted": posted_filter,
+                "experience": experience_filter,
                 "onboarding_required": False,
             },
             status=status.HTTP_502_BAD_GATEWAY,
@@ -2999,10 +3088,7 @@ def recommended_jobs(request):
     return Response({
         "results": page_results,
         "count": len(page_results),
-        "total_available": max(
-            len(ranked),
-            total_source_count,
-        ),
+        "total_available": len(ranked),
         "page": page,
         "page_size": page_size,
         "has_next": has_next,
@@ -3010,11 +3096,12 @@ def recommended_jobs(request):
         "locations": locations,
         "location": " || ".join(locations),
         "work_type": work_type,
+        "posted": posted_filter,
+        "experience": experience_filter,
         "onboarding_required": False,
     })
 
 
-# ============================================================
 # INTERVIEW PREP - GEMINI
 # ============================================================
 
@@ -4363,6 +4450,9 @@ def profile(request):
 
             "phone_number":
                 user_profile.phone_number,
+
+            "profile_photo":
+                user_profile.profile_photo,
         })
 
     user.first_name = request.data.get(
@@ -4389,6 +4479,30 @@ def profile(request):
         )
     )
 
+    # Profile photos are stored against the authenticated user's
+    # UserProfile record. An empty string intentionally removes the photo.
+    if "profile_photo" in request.data:
+        profile_photo = request.data.get("profile_photo") or ""
+
+        if not isinstance(profile_photo, str):
+            return JsonResponse(
+                {
+                    "detail": "profile_photo must be a string."
+                },
+                status=400,
+            )
+
+        # Protect the database from accidentally oversized payloads.
+        if len(profile_photo) > 3_000_000:
+            return JsonResponse(
+                {
+                    "detail": "Profile photo is too large. Please choose a smaller image."
+                },
+                status=400,
+            )
+
+        user_profile.profile_photo = profile_photo
+
     user_profile.save()
 
     return JsonResponse({
@@ -4404,6 +4518,9 @@ def profile(request):
 
         "phone_number":
             user_profile.phone_number,
+
+        "profile_photo":
+            user_profile.profile_photo,
     })
 
 

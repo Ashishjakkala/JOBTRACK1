@@ -16,9 +16,7 @@ import client from "../api/client";
 function Profile() {
   const [profile, setProfile] = useState(null);
 
-  const [profilePhoto, setProfilePhoto] = useState(() =>
-    localStorage.getItem("jobtrack_profile_photo") || ""
-  );
+  const [profilePhoto, setProfilePhoto] = useState("");
 
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showRemovePhotoModal, setShowRemovePhotoModal] = useState(false);
@@ -105,37 +103,47 @@ function Profile() {
 
         const compressedImage = canvas.toDataURL("image/jpeg", 0.82);
 
-        try {
-          localStorage.setItem(
-            "jobtrack_profile_photo",
-            compressedImage
-          );
+        // Save the image to the authenticated user's profile in the backend.
+        // Do not use a global localStorage key: that key is shared by every
+        // account using the same browser.
+        client
+          .patch("/profile/", {
+            profile_photo: compressedImage,
+          })
+          .then((res) => {
+            const savedPhoto = res.data?.profile_photo || compressedImage;
 
-          const currentUser = JSON.parse(
-            localStorage.getItem("user") || "{}"
-          );
+            setProfilePhoto(savedPhoto);
 
-          localStorage.setItem(
-            "user",
-            JSON.stringify({
-              ...currentUser,
-              profile_photo: compressedImage,
-            })
-          );
+            try {
+              const currentUser = JSON.parse(
+                localStorage.getItem("user") || "{}"
+              );
 
-          setProfilePhoto(compressedImage);
+              const updatedUser = { ...currentUser };
+              delete updatedUser.profile_photo;
 
-          window.dispatchEvent(
-            new CustomEvent("jobtrack-profile-photo-change", {
-              detail: compressedImage,
-            })
-          );
-        } catch (error) {
-          console.error("Profile photo upload failed:", error);
-          window.alert(
-            "Unable to save this image. Please choose a smaller photo."
-          );
-        }
+              localStorage.setItem(
+                "user",
+                JSON.stringify(updatedUser)
+              );
+            } catch (error) {
+              console.error("Unable to update saved user data:", error);
+            }
+
+            window.dispatchEvent(
+              new CustomEvent("jobtrack-profile-photo-change", {
+                detail: savedPhoto,
+              })
+            );
+          })
+          .catch((error) => {
+            console.error("Profile photo upload failed:", error);
+            window.alert(
+              error?.response?.data?.detail ||
+                "Unable to save this image. Please try again."
+            );
+          });
       };
 
       image.onerror = () => {
@@ -165,34 +173,44 @@ function Profile() {
     setShowRemovePhotoModal(true);
   };
 
-  const confirmRemoveProfilePhoto = () => {
-    localStorage.removeItem("jobtrack_profile_photo");
-
+  const confirmRemoveProfilePhoto = async () => {
     try {
-      const currentUser = JSON.parse(
-        localStorage.getItem("user") || "{}"
-      );
+      await client.patch("/profile/", {
+        profile_photo: "",
+      });
 
-      const updatedUser = { ...currentUser };
-      delete updatedUser.profile_photo;
+      try {
+        const currentUser = JSON.parse(
+          localStorage.getItem("user") || "{}"
+        );
 
-      localStorage.setItem(
-        "user",
-        JSON.stringify(updatedUser)
+        const updatedUser = { ...currentUser };
+        delete updatedUser.profile_photo;
+
+        localStorage.setItem(
+          "user",
+          JSON.stringify(updatedUser)
+        );
+      } catch (error) {
+        console.error("Unable to update saved user data:", error);
+      }
+
+      setProfilePhoto("");
+      setShowProfileMenu(false);
+      setShowRemovePhotoModal(false);
+
+      window.dispatchEvent(
+        new CustomEvent("jobtrack-profile-photo-change", {
+          detail: "",
+        })
       );
     } catch (error) {
-      console.error("Unable to update saved user data:", error);
+      console.error("Unable to remove profile photo:", error);
+      window.alert(
+        error?.response?.data?.detail ||
+          "Unable to remove the profile photo. Please try again."
+      );
     }
-
-    setProfilePhoto("");
-    setShowProfileMenu(false);
-    setShowRemovePhotoModal(false);
-
-    window.dispatchEvent(
-      new CustomEvent("jobtrack-profile-photo-change", {
-        detail: "",
-      })
-    );
   };
 
   useEffect(() => {
@@ -244,6 +262,11 @@ function Profile() {
         setLastName(res.data.last_name || "");
         setPhone(res.data.phone_number || "");
         setEmail(res.data.email || "");
+        setProfilePhoto(res.data.profile_photo || "");
+
+        // Remove the legacy browser-global photo so an old account's image
+        // cannot appear before the account-specific backend value loads.
+        localStorage.removeItem("jobtrack_profile_photo");
       })
       .catch(() => {
         setError("Could not load profile.");
@@ -276,47 +299,6 @@ function Profile() {
             ...prev,
             ...res.data,
           }));
-
-          // Keep the navbar/topbar user information in sync.
-          // Profile.jsx updates the backend, localStorage, and then
-          // notifies Topbar.jsx so the displayed name changes immediately.
-          try {
-            const currentUser = JSON.parse(
-              localStorage.getItem("user") || "{}"
-            );
-
-            const updatedUser = {
-              ...currentUser,
-              ...res.data,
-              first_name: res.data.first_name ?? firstName,
-              last_name: res.data.last_name ?? lastName,
-            };
-
-            const displayName =
-              updatedUser.first_name || updatedUser.last_name
-                ? `${updatedUser.first_name || ""} ${
-                    updatedUser.last_name || ""
-                  }`.trim()
-                : updatedUser.username || updatedUser.email || "User";
-
-            updatedUser.name = displayName;
-
-            localStorage.setItem(
-              "user",
-              JSON.stringify(updatedUser)
-            );
-
-            window.dispatchEvent(
-              new CustomEvent("jobtrack-user-change", {
-                detail: updatedUser,
-              })
-            );
-          } catch (storageError) {
-            console.error(
-              "Unable to update saved user data:",
-              storageError
-            );
-          }
         }
 
         setSaved(true);
@@ -350,44 +332,6 @@ function Profile() {
             ...prev,
             ...res.data,
           }));
-
-          // Keep the navbar/topbar email and user data in sync.
-          try {
-            const currentUser = JSON.parse(
-              localStorage.getItem("user") || "{}"
-            );
-
-            const updatedUser = {
-              ...currentUser,
-              ...res.data,
-              email: res.data.email ?? email,
-            };
-
-            const displayName =
-              updatedUser.first_name || updatedUser.last_name
-                ? `${updatedUser.first_name || ""} ${
-                    updatedUser.last_name || ""
-                  }`.trim()
-                : updatedUser.username || updatedUser.email || "User";
-
-            updatedUser.name = displayName;
-
-            localStorage.setItem(
-              "user",
-              JSON.stringify(updatedUser)
-            );
-
-            window.dispatchEvent(
-              new CustomEvent("jobtrack-user-change", {
-                detail: updatedUser,
-              })
-            );
-          } catch (storageError) {
-            console.error(
-              "Unable to update saved user data:",
-              storageError
-            );
-          }
         }
 
         setEmailSaved(true);

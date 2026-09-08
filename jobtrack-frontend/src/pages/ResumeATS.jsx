@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import client from "../api/client";
 import {
@@ -142,6 +142,10 @@ function ResumeATS() {
   const [applicationContext, setApplicationContext] = useState(null);
   const [atsHistory, setAtsHistory] = useState([]);
   const [loadingApplication, setLoadingApplication] = useState(false);
+  const [isImportingResume, setIsImportingResume] = useState(false);
+  const [importResumeError, setImportResumeError] = useState("");
+
+  const importResumeInputRef = useRef(null);
 
   const selectedResume = useMemo(
     () => resumes.find((resume) => String(resume.id) === String(selectedResumeId)) || null,
@@ -376,6 +380,72 @@ function ResumeATS() {
     }
   };
 
+
+  const importResumeForATS = async (event) => {
+    const file = event.target.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    setIsImportingResume(true);
+    setImportResumeError("");
+    setError("");
+
+    try {
+      const extension = file.name.toLowerCase().split(".").pop();
+
+      if (!["pdf", "docx"].includes(extension)) {
+        throw new Error("Please choose a PDF or DOCX resume.");
+      }
+
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("Resume file must be 10 MB or smaller.");
+      }
+
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("save_to_library", "true");
+
+      const response = await client.post(
+        "/resumes/import/",
+        formData
+      );
+
+      const savedResume = response.data?.resume;
+
+      if (!savedResume?.id) {
+        throw new Error(
+          "The resume was imported but could not be added to your resume library."
+        );
+      }
+
+      setResumes((current) => [
+        savedResume,
+        ...current.filter(
+          (item) => String(item.id) !== String(savedResume.id)
+        ),
+      ]);
+
+      setSelectedResumeId(String(savedResume.id));
+      setAnalysis(null);
+      setJobDescription("");
+    } catch (requestError) {
+      const message =
+        requestError?.response?.data?.detail ||
+        requestError?.message ||
+        "Could not import this resume. Please try again.";
+
+      setImportResumeError(message);
+    } finally {
+      setIsImportingResume(false);
+
+      if (importResumeInputRef.current) {
+        importResumeInputRef.current.value = "";
+      }
+    }
+  };
+
   return (
     <main className="min-h-[calc(100vh-72px)] bg-white px-6 py-7 lg:px-8">
       <div className="mx-auto max-w-[1400px]">
@@ -396,9 +466,23 @@ function ResumeATS() {
               Create ATS-friendly resumes, analyze job descriptions, and tailor your resume for every opportunity with AI.
             </p>
           </div>
-          <button type="button" onClick={handleCreateResume} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1B2A4A] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#14213A]">
-            <Plus size={18} /> Create Resume
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => navigate("/resume-ats/my-resumes")}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-[#D9D0C3] bg-white px-5 text-sm font-semibold text-[#1B2A4A] shadow-sm transition hover:bg-[#F8F8F8]"
+            >
+              <FileText size={17} /> My Resumes
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCreateResume}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1B2A4A] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#14213A]"
+            >
+              <Plus size={18} /> Create Resume
+            </button>
+          </div>
         </div>
 
         <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -475,9 +559,34 @@ function ResumeATS() {
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B8925A]">Step 1</p>
                 <h2 className="mt-1 text-xl font-semibold text-[#1B2A4A]">Choose a resume</h2>
               </div>
-              <button type="button" onClick={refreshResumes} disabled={loadingResumes} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#D9D0C3] px-3 text-xs font-semibold text-[#1B2A4A] hover:bg-[#F8F8F8] disabled:opacity-50">
-                <RefreshCw size={14} className={loadingResumes ? "animate-spin" : ""} /> Refresh
-              </button>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={importResumeInputRef}
+                  type="file"
+                  accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  onChange={importResumeForATS}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => importResumeInputRef.current?.click()}
+                  disabled={isImportingResume}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#D9D0C3] px-3 text-xs font-semibold text-[#1B2A4A] hover:bg-[#F8F8F8] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Upload size={14} className={isImportingResume ? "animate-pulse" : ""} />
+                  {isImportingResume ? "Importing..." : "Import"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={refreshResumes}
+                  disabled={loadingResumes || isImportingResume}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#D9D0C3] px-3 text-xs font-semibold text-[#1B2A4A] hover:bg-[#F8F8F8] disabled:opacity-50"
+                >
+                  <RefreshCw size={14} className={loadingResumes ? "animate-spin" : ""} /> Refresh
+                </button>
+              </div>
             </div>
 
             {loadingResumes ? (
@@ -486,7 +595,7 @@ function ResumeATS() {
               <div className="mt-6 rounded-xl border border-dashed border-[#D8CDBD] bg-[#FCFBF8] p-6 text-center">
                 <FileText className="mx-auto text-[#B8925A]" size={28} />
                 <p className="mt-3 text-sm font-semibold text-[#1B2A4A]">No saved resumes yet</p>
-                <p className="mt-1 text-xs leading-5 text-[#7A7266]">Create and save a resume first. It will automatically appear here.</p>
+                <p className="mt-1 text-xs leading-5 text-[#7A7266]">Create a resume, or import an existing PDF/DOCX using Import above. It will appear here automatically.</p>
                 <button type="button" onClick={handleCreateResume} className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-[#1B2A4A] px-4 text-xs font-semibold text-white hover:bg-[#14213A]">
                   <Plus size={15} /> Create Resume
                 </button>
@@ -533,10 +642,10 @@ function ResumeATS() {
           </div>
         </section>
 
-        {error && (
+        {(error || importResumeError) && (
           <div className="mb-8 flex items-start gap-3 rounded-xl border border-[#F1C7C5] bg-[#FCEDEC] p-4 text-sm text-[#8C3634]">
             <AlertTriangle className="mt-0.5 shrink-0" size={18} />
-            <span>{error}</span>
+            <span>{importResumeError || error}</span>
           </div>
         )}
 

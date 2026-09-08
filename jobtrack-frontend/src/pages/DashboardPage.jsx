@@ -58,6 +58,7 @@ function DashboardPage() {
   const [copilotRole, setCopilotRole] = useState("");
   const [copilotDays, setCopilotDays] = useState(90);
   const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotClearLoading, setCopilotClearLoading] = useState(false);
   const [copilotError, setCopilotError] = useState("");
   const [showClearPlanConfirm, setShowClearPlanConfirm] = useState(false);
 
@@ -234,11 +235,31 @@ function DashboardPage() {
     }, 500);
   };
 
-  const clearCopilotPlan = () => {
-    setCopilotPlan(null);
-    setCopilotGoal(null);
+  const clearCopilotPlan = async () => {
+    if (copilotClearLoading) return;
+
+    setCopilotClearLoading(true);
     setCopilotError("");
-    setShowClearPlanConfirm(false);
+
+    try {
+      await client.delete("/career/copilot/");
+
+      // Clear the UI only after Django confirms the saved plan was deleted.
+      setCopilotPlan(null);
+      setCopilotGoal(null);
+      setCopilotRole("");
+      setShowClearPlanConfirm(false);
+    } catch (err) {
+      console.error("Could not clear Career Copilot plan:", err);
+
+      setCopilotError(
+        err?.response?.data?.detail ||
+          err?.response?.data?.error ||
+          "Could not clear your Career Copilot plan. Please try again."
+      );
+    } finally {
+      setCopilotClearLoading(false);
+    }
   };
 
   const getStatus = (status) => {
@@ -1535,9 +1556,10 @@ function DashboardPage() {
                   <button
                     type="button"
                     onClick={clearCopilotPlan}
-                    className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600"
+                    disabled={copilotClearLoading}
+                    className="rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Yes, clear plan
+                    {copilotClearLoading ? "Clearing..." : "Yes, clear plan"}
                   </button>
                 </div>
               </div>
