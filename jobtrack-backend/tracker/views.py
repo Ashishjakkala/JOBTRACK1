@@ -879,7 +879,7 @@ def career_copilot(request):
     insight_analyses = list(
         JobMatchAnalysis.objects
         .filter(user=request.user)
-        .order_by("-created_at")[:100]
+        .order_by("-created_at")
     )
 
     def _insight_average(values):
@@ -1028,9 +1028,11 @@ Rules:
 - Recommend roles that logically fit the current profile.
 - Keep the plan actionable and realistic for {days} days.
 - weekly_plan should cover the whole period at a high level, not just one week.
+- Generate one roadmap object for each week needed to cover the selected period,
+  using ceil(days / 7) weeks, capped at 12 weeks.
+- For 90 days, generate exactly 12 roadmap weeks so the full 90-day plan is represented.
 - Keep skill_gaps <= 8, recommended_roles <= 6, interview_plan <= 8,
   follow_up_recommendations <= 8.
-- weekly_plan may contain one object per week, up to 12 weeks.
 
 TARGET ROLE:
 {target_role}
@@ -1113,7 +1115,7 @@ CAREER INSIGHTS USAGE RULES:
 # AI CAREER INSIGHTS
 # ============================================================
 
-@api_view(["GET"])
+@api_view(["GET", "DELETE"])
 @permission_classes([PlatformAccessPermission])
 def ai_career_insights(request):
     """
@@ -1124,6 +1126,30 @@ def ai_career_insights(request):
     saved JobMatchAnalysis records so the numbers remain transparent,
     repeatable, fast, and inexpensive.
     """
+
+    if request.method == "DELETE":
+        analysis_id = (
+            request.data.get("analysis_id")
+            or request.query_params.get("analysis_id")
+        )
+
+        if not analysis_id:
+            return Response(
+                {"detail": "analysis_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        analysis = get_object_or_404(
+            JobMatchAnalysis,
+            id=analysis_id,
+            user=request.user,
+        )
+        analysis.delete()
+
+        return Response(
+            {"detail": "Job analysis deleted successfully."},
+            status=status.HTTP_200_OK,
+        )
 
     analyses = list(
         JobMatchAnalysis.objects
@@ -1263,11 +1289,25 @@ def ai_career_insights(request):
             "id": item.id,
             "job_title": item.job_title,
             "company": item.company,
+            "location": item.location,
             "score": item.overall_score,
+            "skills_score": item.skills_score,
+            "experience_score": item.experience_score,
+            "projects_score": item.projects_score,
+            "education_score": item.education_score,
+            "keyword_score": item.keyword_score,
+            "matched_skills": item.matched_skills or [],
+            "missing_skills": item.missing_skills or [],
+            "important_requirements": item.important_requirements or [],
+            "strengths": item.strengths or [],
+            "concerns": item.concerns or [],
             "recommendation": item.recommendation,
+            "recommendation_reason": item.recommendation_reason,
+            "score_explanation": item.score_explanation,
+            "job_url": item.job_url,
             "created_at": item.created_at,
         }
-        for item in analyses[:8]
+        for item in analyses
     ]
 
     # ------------------------------------------------------------
