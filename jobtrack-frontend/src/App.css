@@ -3511,29 +3511,733 @@ html[data-theme="dark"] [class*="text-[#17201d]"], html[data-theme="dark"] [clas
 @keyframes jobtrack-theme-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* =========================================================
-   GLOBAL WHITE PAGE BACKGROUND
-   Keeps content, cards, buttons and accents unchanged while
-   forcing every page-level application background to white.
+   FINAL GLOBAL THEME OVERRIDES
+   Covers Subscription, Resume ATS, Resume Builder and
+   existing pages that use hard-coded light Tailwind colors.
 ========================================================= */
+
+:root {
+  --jt-page-bg: #ffffff;
+  --jt-page-surface: #ffffff;
+  --jt-page-surface-soft: #f8fafc;
+  --jt-page-text: #171817;
+  --jt-page-text-soft: #555a55;
+  --jt-page-text-muted: #8b9089;
+  --jt-page-border: #e7e5df;
+}
+
+html[data-theme="dark"] {
+  --jt-page-bg: #111513;
+  --jt-page-surface: #191d1b;
+  --jt-page-surface-soft: #202522;
+  --jt-page-text: #f1f3f1;
+  --jt-page-text-soft: #c3cbc6;
+  --jt-page-text-muted: #9fa9a3;
+  --jt-page-border: #303733;
+  color-scheme: dark;
+}
 
 html,
 body,
 #root,
 .app-shell,
 .main-content {
-  background: #ffffff !important;
+  background: var(--jt-page-bg) !important;
 }
 
-/* Page-level wrappers used across the React application */
-[class*="min-h-screen"][class*="bg-"],
-[class*="min-h-full"][class*="bg-"],
-[class*="min-h-[calc(100vh"][class*="bg-"] {
-  background-color: #ffffff !important;
+html[data-theme="dark"] body,
+html[data-theme="dark"] #root,
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] .main-content {
+  background: var(--jt-page-bg) !important;
+  color: var(--jt-page-text) !important;
+}
+
+/* Full-page wrappers. */
+html[data-theme="dark"] [class*="min-h-screen"][class*="bg-"] ,
+html[data-theme="dark"] [class*="min-h-full"][class*="bg-"] ,
+html[data-theme="dark"] [class*="min-h-[calc(100vh"][class*="bg-"] {
+  background-color: var(--jt-page-bg) !important;
   background-image: none !important;
+  color: var(--jt-page-text) !important;
 }
 
-/* Full-page decorative background layers should not tint pages */
-.app-shell [class*="blur-3xl"],
-.app-shell [class*="blur-2xl"] {
-  background-color: transparent !important;
+/* =========================================================
+   COMMON LIGHT SURFACES
+========================================================= */
+
+html[data-theme="dark"] [class~="bg-white"],
+html[data-theme="dark"] [class*=" bg-white"],
+html[data-theme="dark"] [class*="bg-white "] {
+  background-color: var(--jt-page-surface) !important;
 }
+
+html[data-theme="dark"] [class*="bg-[#f7f9fc]"],
+html[data-theme="dark"] [class*="bg-[#f8fafc]"],
+html[data-theme="dark"] [class*="bg-[#fcfbf8]"],
+html[data-theme="dark"] [class*="bg-[#fcfaf6]"],
+html[data-theme="dark"] [class*="bg-[#f8f4ed]"],
+html[data-theme="dark"] [class*="bg-[#f8f8f8]"],
+html[data-theme="dark"] [class*="bg-[#f7f8fa]"],
+html[data-theme="dark"] [class*="bg-[#f5f1e9]"],
+html[data-theme="dark"] [class*="bg-[#eef1f8]"],
+html[data-theme="dark"] [class*="bg-[#f1e6d2]"],
+html[data-theme="dark"] [class*="bg-[#eaf5f2]"] {
+  background-color: var(--jt-page-surface-soft) !important;
+}
+
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-gray-50,
+html[data-theme="dark"] .bg-gray-100,
+html[data-theme="dark"] .bg-neutral-50,
+html[data-theme="dark"] .bg-neutral-100,
+html[data-theme="dark"] .bg-emerald-50,
+html[data-theme="dark"] .bg-red-50,
+html[data-theme="dark"] .bg-indigo-50 {
+  background-color: var(--jt-page-surface-soft) !important;
+}
+
+/* =========================================================
+   BORDERS
+========================================================= */
+
+html[data-theme="dark"] [class*="border-[#E5E7EB]"],
+html[data-theme="dark"] [class*="border-[#E3DACB]"],
+html[data-theme="dark"] [class*="border-[#E2D9CC]"],
+html[data-theme="dark"] [class*="border-[#DDD5C9]"],
+html[data-theme="dark"] [class*="border-[#D9D0C3]"],
+html[data-theme="dark"] [class*="border-[#D8CDBD]"],
+html[data-theme="dark"] [class*="border-[#D8D8D8]"],
+html[data-theme="dark"] [class*="border-[#E0D7CA]"],
+html[data-theme="dark"] [class*="border-[#E0E7F0]"],
+html[data-theme="dark"] [class*="border-[#EEE7DC]"],
+html[data-theme="dark"] [class*="border-[#EEE8DE]"],
+html[data-theme="dark"] [class*="border-[#E7D5B5]"],
+html[data-theme="dark"] .border-slate-100,
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-gray-100,
+html[data-theme="dark"] .border-gray-200 {
+  border-color: var(--jt-page-border) !important;
+}
+
+/* =========================================================
+   DARK TEXT THAT WAS HARD-CODED FOR LIGHT MODE
+========================================================= */
+
+html[data-theme="dark"] [class*="text-[#1B2A4A]"],
+html[data-theme="dark"] [class*="text-[#14213A]"],
+html[data-theme="dark"] [class*="text-[#07152d]"],
+html[data-theme="dark"] [class*="text-[#17201d]"],
+html[data-theme="dark"] [class*="text-[#17201f]"],
+html[data-theme="dark"] [class*="text-[#202020]"],
+html[data-theme="dark"] [class*="text-[#2A2622]"],
+html[data-theme="dark"] [class*="text-[#252525]"],
+html[data-theme="dark"] [class*="text-[#333333]"],
+html[data-theme="dark"] [class*="text-[#444]"],
+html[data-theme="dark"] [class*="text-[#44413b]"],
+html[data-theme="dark"] [class*="text-[#4F4A43]"],
+html[data-theme="dark"] [class*="text-[#4f4a43]"],
+html[data-theme="dark"] [class*="text-[#555]"],
+html[data-theme="dark"] [class*="text-[#555a55]"],
+html[data-theme="dark"] [class*="text-[#5F594F]"],
+html[data-theme="dark"] [class*="text-[#5E584F]"],
+html[data-theme="dark"] [class*="text-[#64748B]"],
+html[data-theme="dark"] [class*="text-[#686156]"],
+html[data-theme="dark"] [class*="text-[#6D665C]"],
+html[data-theme="dark"] [class*="text-[#6F685E]"],
+html[data-theme="dark"] [class*="text-[#766B5D]"],
+html[data-theme="dark"] [class*="text-[#777]"],
+html[data-theme="dark"] [class*="text-[#7A7266]"],
+html[data-theme="dark"] [class*="text-[#81796E]"],
+html[data-theme="dark"] [class*="text-[#8A8175]"],
+html[data-theme="dark"] [class*="text-[#999]"],
+html[data-theme="dark"] [class*="text-[#9A9185]"],
+html[data-theme="dark"] [class*="text-[#A09587]"],
+html[data-theme="dark"] [class*="text-[#AAA297]"] {
+  color: var(--jt-page-text) !important;
+}
+
+/* Secondary/description text should be readable but softer. */
+html[data-theme="dark"] [class*="text-[#555]"],
+html[data-theme="dark"] [class*="text-[#5F594F]"],
+html[data-theme="dark"] [class*="text-[#5E584F]"],
+html[data-theme="dark"] [class*="text-[#64748B]"],
+html[data-theme="dark"] [class*="text-[#686156]"],
+html[data-theme="dark"] [class*="text-[#6D665C]"],
+html[data-theme="dark"] [class*="text-[#6F685E]"],
+html[data-theme="dark"] [class*="text-[#766B5D]"],
+html[data-theme="dark"] [class*="text-[#777]"],
+html[data-theme="dark"] [class*="text-[#7A7266]"],
+html[data-theme="dark"] [class*="text-[#81796E]"],
+html[data-theme="dark"] [class*="text-[#8A8175]"],
+html[data-theme="dark"] [class*="text-[#999]"],
+html[data-theme="dark"] [class*="text-[#9A9185]"],
+html[data-theme="dark"] [class*="text-[#A09587]"],
+html[data-theme="dark"] [class*="text-[#AAA297]"] {
+  color: var(--jt-page-text-soft) !important;
+}
+
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-gray-900,
+html[data-theme="dark"] .text-gray-800,
+html[data-theme="dark"] .text-neutral-900,
+html[data-theme="dark"] .text-neutral-800 {
+  color: var(--jt-page-text) !important;
+}
+
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-gray-700,
+html[data-theme="dark"] .text-gray-600,
+html[data-theme="dark"] .text-neutral-700,
+html[data-theme="dark"] .text-neutral-600 {
+  color: var(--jt-page-text-soft) !important;
+}
+
+html[data-theme="dark"] .text-slate-500,
+html[data-theme="dark"] .text-gray-500,
+html[data-theme="dark"] .text-neutral-500 {
+  color: var(--jt-page-text-muted) !important;
+}
+
+/* =========================================================
+   STATUS / ACCENT TEXT
+========================================================= */
+
+html[data-theme="dark"] [class*="text-[#168B7D]"],
+html[data-theme="dark"] [class*="text-[#166B61]"],
+html[data-theme="dark"] [class*="text-[#168b7d]"],
+html[data-theme="dark"] [class*="text-emerald-600"],
+html[data-theme="dark"] [class*="text-emerald-700"],
+html[data-theme="dark"] [class*="text-teal-600"],
+html[data-theme="dark"] [class*="text-teal-700"] {
+  color: #5fd8c8 !important;
+}
+
+html[data-theme="dark"] [class*="text-[#B8925A]"],
+html[data-theme="dark"] [class*="text-[#8A6A32]"],
+html[data-theme="dark"] [class*="text-amber-600"],
+html[data-theme="dark"] [class*="text-amber-700"] {
+  color: #efc875 !important;
+}
+
+html[data-theme="dark"] [class*="text-[#B94A48]"],
+html[data-theme="dark"] [class*="text-[#9F2D2D]"],
+html[data-theme="dark"] [class*="text-red-600"],
+html[data-theme="dark"] [class*="text-red-700"] {
+  color: #ff9b91 !important;
+}
+
+html[data-theme="dark"] .text-blue-600,
+html[data-theme="dark"] .text-blue-700 {
+  color: #8db8ff !important;
+}
+
+html[data-theme="dark"] .text-violet-600,
+html[data-theme="dark"] .text-violet-700 {
+  color: #c6a6ff !important;
+}
+
+html[data-theme="dark"] [class*="text-white"] {
+  color: #ffffff !important;
+}
+
+/* =========================================================
+   SUBSCRIPTION PAGE
+========================================================= */
+
+html[data-theme="dark"] [class*="bg-[#635bff]"] {
+  background-color: #635bff !important;
+}
+
+html[data-theme="dark"] [class*="shadow-indigo-200"] {
+  --tw-shadow-color: rgba(99, 91, 255, 0.18) !important;
+}
+
+html[data-theme="dark"] [class*="ring-indigo-100"] {
+  --tw-ring-color: rgba(99, 91, 255, 0.22) !important;
+}
+
+html[data-theme="dark"] [class*="border-emerald-200"] {
+  border-color: rgba(35, 183, 165, 0.38) !important;
+}
+
+html[data-theme="dark"] [class*="border-red-200"] {
+  border-color: rgba(255, 107, 107, 0.38) !important;
+}
+
+html[data-theme="dark"] [class*="bg-red-50"] {
+  background-color: rgba(224, 107, 107, 0.12) !important;
+}
+
+html[data-theme="dark"] [class*="bg-emerald-50"] {
+  background-color: rgba(35, 183, 165, 0.12) !important;
+}
+
+/* =========================================================
+   RESUME ATS / BUILDER PAGE SURFACES
+========================================================= */
+
+html[data-theme="dark"] [class*="bg-[#FCFBF8]"],
+html[data-theme="dark"] [class*="bg-[#FCFAF6]"],
+html[data-theme="dark"] [class*="bg-[#F8FAFC]"],
+html[data-theme="dark"] [class*="bg-[#F8F8F8]"],
+html[data-theme="dark"] [class*="bg-[#EEF1F8]"],
+html[data-theme="dark"] [class*="bg-[#F1E6D2]"] {
+  background-color: var(--jt-page-surface-soft) !important;
+}
+
+html[data-theme="dark"] [class*="border-[#F0E8DC]"],
+html[data-theme="dark"] [class*="border-[#D6EAE6]"],
+html[data-theme="dark"] [class*="border-[#CDE2DD]"],
+html[data-theme="dark"] [class*="border-[#D9E4F2]"],
+html[data-theme="dark"] [class*="border-[#F1C7C5]"] {
+  border-color: var(--jt-page-border) !important;
+}
+
+/* Resume Builder editor/header/sidebar. */
+html[data-theme="dark"] [class*="min-h-[calc(100vh-72px)]"] {
+  background-color: var(--jt-page-bg) !important;
+}
+
+html[data-theme="dark"] [class*="sticky top-0 z-30"] {
+  background-color: rgba(21, 26, 24, 0.96) !important;
+  border-color: var(--jt-page-border) !important;
+}
+
+html[data-theme="dark"] [class*="sticky top-[70px]"] {
+  background-color: var(--jt-page-surface) !important;
+}
+
+/* Keep the actual resume paper white for printing/readability. */
+html[data-theme="dark"] [class*="min-h-[1123px]"] {
+  background: #ffffff !important;
+  color: #202020 !important;
+  border-color: #e5e7eb !important;
+}
+
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#1B2A4A]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#202020]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#444]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#555]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#666]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#777]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#999]"] {
+  color: inherit !important;
+}
+
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#1B2A4A]"] {
+  color: #1b2a4a !important;
+}
+
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#444]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#555]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#666]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#777]"],
+html[data-theme="dark"] [class*="min-h-[1123px]"] [class*="text-[#999]"] {
+  color: #555555 !important;
+}
+
+/* =========================================================
+   PROFILE HERO EXCEPTION
+   The profile name sits on the intentionally light gradient.
+========================================================= */
+
+html[data-theme="dark"] .profile-hero [class*="text-[#151918]"],
+html[data-theme="dark"] [class*="profile-hero"] [class*="text-[#151918]"] {
+  color: #151918 !important;
+}
+
+/* Existing profile banner/name fallback. */
+html[data-theme="dark"] [class*="text-[#151918]"] {
+  color: #151918 !important;
+}
+
+/* =========================================================
+   GENERIC INPUTS / CONTROLS
+========================================================= */
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] select {
+  background-color: var(--jt-page-surface-soft) !important;
+  color: var(--jt-page-text) !important;
+  border-color: var(--jt-page-border) !important;
+}
+
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: var(--jt-page-text-muted) !important;
+}
+
+/* =========================================================
+   THEME TRANSITION
+========================================================= */
+
+html,
+body,
+#root,
+.app-shell,
+.main-content,
+.page,
+.sidebar,
+.topbar,
+.card,
+.premium-card {
+  transition:
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 300ms;
+  animation-timing-function: ease-in-out;
+}
+
+::view-transition-old(root) {
+  animation-name: jobtrack-theme-out;
+}
+
+::view-transition-new(root) {
+  animation-name: jobtrack-theme-in;
+}
+
+@keyframes jobtrack-theme-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes jobtrack-theme-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+
+/* =========================================================
+   FINAL THEME + LAYOUT FIXES
+   ========================================================= */
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] #root,
+html[data-theme="dark"] .app-shell,
+html[data-theme="dark"] .main-content {
+  background: #111513 !important;
+  color: #f1f3f1 !important;
+}
+
+/* Gmail / Prep / Resume / ATS: override hard-coded light Tailwind colors. */
+html[data-theme="dark"] .relative.min-h-screen.bg-\[\#f7f9f8\],
+html[data-theme="dark"] .min-h-screen.bg-\[\#f7f8fa\],
+html[data-theme="dark"] .min-h-\[calc\(100vh-72px\)\].bg-white {
+  background: #111513 !important;
+  color: #f1f3f1 !important;
+}
+
+html[data-theme="dark"] .text-slate-950,
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-gray-950,
+html[data-theme="dark"] .text-gray-900,
+html[data-theme="dark"] .text-gray-800 {
+  color: #f1f3f1 !important;
+}
+
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-slate-500,
+html[data-theme="dark"] .text-gray-700,
+html[data-theme="dark"] .text-gray-600,
+html[data-theme="dark"] .text-gray-500 {
+  color: #c2c9c4 !important;
+}
+
+html[data-theme="dark"] .text-slate-400,
+html[data-theme="dark"] .text-gray-400 {
+  color: #9da59f !important;
+}
+
+html[data-theme="dark"] .bg-white {
+  background-color: #191d1b !important;
+}
+
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-gray-50 {
+  background-color: #202522 !important;
+}
+
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-gray-100 {
+  background-color: #262c29 !important;
+}
+
+html[data-theme="dark"] .border-slate-100,
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-gray-100,
+html[data-theme="dark"] .border-gray-200 {
+  border-color: #303733 !important;
+}
+
+/* Hard-coded Resume & ATS palette. */
+html[data-theme="dark"] [class*="text-[#1B2A4A]"],
+html[data-theme="dark"] [class*="text-[#17201f]"],
+html[data-theme="dark"] [class*="text-[#4F4A43]"],
+html[data-theme="dark"] [class*="text-[#7A7266]"],
+html[data-theme="dark"] [class*="text-[#6F685E]"],
+html[data-theme="dark"] [class*="text-[#9A9185]"],
+html[data-theme="dark"] [class*="text-[#8A8175]"] {
+  color: #f1f3f1 !important;
+}
+
+html[data-theme="dark"] [class*="bg-[#FCFBF8]"],
+html[data-theme="dark"] [class*="bg-[#F8FAFD]"],
+html[data-theme="dark"] [class*="bg-[#F8FAFC]"],
+html[data-theme="dark"] [class*="bg-[#FCFAF6]"],
+html[data-theme="dark"] [class*="bg-[#F8F8F8]"] {
+  background-color: #202522 !important;
+}
+
+html[data-theme="dark"] [class*="border-[#E3DACB]"],
+html[data-theme="dark"] [class*="border-[#EEE7DC]"],
+html[data-theme="dark"] [class*="border-[#E0E7F0]"],
+html[data-theme="dark"] [class*="border-[#D9E4F2]"] {
+  border-color: #303733 !important;
+}
+
+/* Keep printable resume paper white. */
+html[data-theme="dark"] [class*="min-h-[1123px]"] {
+  background: #ffffff !important;
+  color: #202020 !important;
+}
+
+/* Admin link */
+.sidebar-admin {
+  margin: 10px 0 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--jt-border);
+}
+
+.sidebar-admin-link {
+  width: 100%;
+}
+
+.sidebar-admin-link svg {
+  color: var(--jt-gold);
+}
+
+html[data-theme="dark"] .sidebar-admin {
+  border-color: #303733;
+}
+
+html[data-theme="dark"] .sidebar-admin-link {
+  color: #c2c9c4;
+}
+
+
+
+/* =========================================================
+   FINAL UI FIX — TRACKER FLOATING ACTION
+   Keep the button floating, keep its label visible, and reserve
+   enough page space so it never hides tracker content.
+========================================================= */
+.tracker-page {
+  position: relative;
+  min-height: 100%;
+}
+
+.tracker-page > .tracker-main {
+  padding-bottom: 190px !important;
+}
+
+.tracker-page .tracker-floating-action {
+  position: fixed !important;
+  left: var(--sidebar-width) !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 1000 !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: flex-end !important;
+  pointer-events: none !important;
+  padding: 0 32px 24px !important;
+  box-sizing: border-box !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.tracker-page .tracker-floating-action a {
+  position: relative !important;
+  z-index: 1001 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 44px !important;
+  min-width: 170px !important;
+  padding: 12px 20px !important;
+  background: #111827 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  text-decoration: none !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  white-space: nowrap !important;
+}
+
+.tracker-page .tracker-floating-action a span {
+  display: inline !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.tracker-page .tracker-floating-action a svg {
+  display: block !important;
+  flex: 0 0 auto !important;
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+@media (min-width: 901px) {
+  .tracker-page > .tracker-main {
+    padding-right: 230px !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .tracker-page > .tracker-main {
+    padding-bottom: 165px !important;
+    padding-right: 1.25rem !important;
+  }
+
+  .tracker-page .tracker-floating-action {
+    left: 0 !important;
+    padding: 0 20px 20px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .tracker-page > .tracker-main {
+    padding-bottom: 155px !important;
+  }
+
+  .tracker-page .tracker-floating-action {
+    padding: 0 16px 16px !important;
+  }
+
+  .tracker-page .tracker-floating-action a {
+    width: min(100%, 360px) !important;
+    min-width: 0 !important;
+  }
+}
+
+/* =========================================================
+   FINAL UI FIX — PROFILE DARK THEME
+   Scope all overrides to Profile so other pages keep their
+   existing colors/design. The old global text-[#151918] rule
+   is intentionally overridden here.
+========================================================= */
+html[data-theme="dark"] .profile-page {
+  background-color: #111513 !important;
+  color: #f1f3f1 !important;
+}
+
+html[data-theme="dark"] .profile-page h1,
+html[data-theme="dark"] .profile-page h2,
+html[data-theme="dark"] .profile-page h3,
+html[data-theme="dark"] .profile-page h4,
+html[data-theme="dark"] .profile-page p,
+html[data-theme="dark"] .profile-page label,
+html[data-theme="dark"] .profile-page li,
+html[data-theme="dark"] .profile-page .text-\[\#17201f\],
+html[data-theme="dark"] .profile-page .text-\[\#202725\],
+html[data-theme="dark"] .profile-page .text-\[\#303936\],
+html[data-theme="dark"] .profile-page .text-\[\#394441\] {
+  color: #f1f3f1 !important;
+}
+
+/* The name sits over the intentionally light gradient banner. */
+html[data-theme="dark"] .profile-page .profile-name,
+html[data-theme="dark"] .profile-page .profile-hero .profile-name {
+  color: #151918 !important;
+  -webkit-text-fill-color: #151918 !important;
+}
+
+html[data-theme="dark"] .profile-page .text-\[\#69736f\],
+html[data-theme="dark"] .profile-page .text-\[\#707a77\],
+html[data-theme="dark"] .profile-page .text-\[\#78837f\],
+html[data-theme="dark"] .profile-page .text-\[\#7b8683\],
+html[data-theme="dark"] .profile-page .text-\[\#858f8c\],
+html[data-theme="dark"] .profile-page .text-\[\#87918e\],
+html[data-theme="dark"] .profile-page .text-\[\#88928f\],
+html[data-theme="dark"] .profile-page .text-\[\#9aa3a0\],
+html[data-theme="dark"] .profile-page .text-\[\#a1aaa7\] {
+  color: #aeb7b2 !important;
+}
+
+html[data-theme="dark"] .profile-page .bg-white {
+  background-color: #191d1b !important;
+}
+
+html[data-theme="dark"] .profile-page [class*="bg-[#f8faf9]"],
+html[data-theme="dark"] .profile-page [class*="bg-[#f7f9f8]"],
+html[data-theme="dark"] .profile-page [class*="bg-[#f5f7f6]"],
+html[data-theme="dark"] .profile-page [class*="bg-[#edf9f7]"],
+html[data-theme="dark"] .profile-page [class*="bg-[#f3f0fb]"] {
+  background-color: #202522 !important;
+}
+
+html[data-theme="dark"] .profile-page [class*="border-[#dfe5e3]"],
+html[data-theme="dark"] .profile-page [class*="border-[#e2e7e5]"],
+html[data-theme="dark"] .profile-page [class*="border-[#e4e9e7]"],
+html[data-theme="dark"] .profile-page [class*="border-[#e6e9e8]"],
+html[data-theme="dark"] .profile-page [class*="border-[#edf0ef]"],
+html[data-theme="dark"] .profile-page [class*="border-[#d1eee9]"],
+html[data-theme="dark"] .profile-page [class*="border-[#e5def6]"] {
+  border-color: #303733 !important;
+}
+
+html[data-theme="dark"] .profile-page input,
+html[data-theme="dark"] .profile-page textarea,
+html[data-theme="dark"] .profile-page select {
+  background-color: #202522 !important;
+  color: #f1f3f1 !important;
+  -webkit-text-fill-color: #f1f3f1 !important;
+  border-color: #303733 !important;
+}
+
+html[data-theme="dark"] .profile-page input::placeholder,
+html[data-theme="dark"] .profile-page textarea::placeholder {
+  color: #9da59f !important;
+  -webkit-text-fill-color: #9da59f !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="dark"] .profile-page [role="menu"] {
+  background-color: #191d1b !important;
+  border-color: #303733 !important;
+  color: #f1f3f1 !important;
+}
+
+html[data-theme="dark"] .profile-page [role="menu"] label,
+html[data-theme="dark"] .profile-page [role="menu"] button {
+  color: #e7ebe8 !important;
+}
+
+html[data-theme="dark"] .profile-page [class*="bg-[#fff2f1]"],
+html[data-theme="dark"] .profile-page [class*="bg-[#fff3f2]"] {
+  background-color: #35201f !important;
+}
+
+html[data-theme="dark"] .profile-page button:not([aria-label="Edit profile photo"]) {
+  color: inherit;
+}
+
+/* End of final UI fixes. */
