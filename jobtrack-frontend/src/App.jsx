@@ -84,6 +84,7 @@ function AdminRoute({ user, page = "dashboard" }) {
   // ------------------------------------------------------------
   // 1. User must be logged in
   // ------------------------------------------------------------
+
   if (!user) {
     return <Navigate to="/" replace />;
   }
@@ -91,6 +92,7 @@ function AdminRoute({ user, page = "dashboard" }) {
   // ------------------------------------------------------------
   // 2. Only staff / superuser can access admin pages
   // ------------------------------------------------------------
+
   const isAdmin =
     user.is_staff === true ||
     user.is_superuser === true;
@@ -175,10 +177,6 @@ function AuthenticatedApp({
      --------------------------------------------------------- */
 
   const loadApplications = () => {
-    if (isAdmin) {
-      return;
-    }
-
     client
       .get("/applications/")
       .then((res) => {
@@ -190,24 +188,34 @@ function AuthenticatedApp({
         console.log(err);
 
         const status = err?.response?.status;
+
         const detail =
           err?.response?.data?.detail ||
           err?.response?.data?.message ||
           "";
 
         // The backend returns 403 while maintenance mode is enabled.
-        // For a normal user, the protected applications request is our
-        // maintenance gate. Switch the entire authenticated shell to
-        // the dedicated maintenance page.
+        // For a normal user, switch to the dedicated maintenance page.
         if (status === 403 && !isAdmin) {
           setMaintenanceMode(true);
           setError("");
           return;
         }
 
+        console.log("Application loading error:", detail);
+
         setError("Could not load applications.");
       });
   };
+
+
+  /* ---------------------------------------------------------
+     LOAD APPLICATIONS ON LOGIN
+     --------------------------------------------------------- */
+
+  useEffect(() => {
+    loadApplications();
+  }, []);
 
 
   /* ---------------------------------------------------------
@@ -296,7 +304,11 @@ function AuthenticatedApp({
      ========================================================= */
 
   if (maintenanceMode && !isAdmin) {
-    return <MaintenancePage onLogout={onLogout} />;
+    return (
+      <MaintenancePage
+        onLogout={onLogout}
+      />
+    );
   }
 
 
@@ -639,6 +651,7 @@ function AuthenticatedApp({
               />
             }
           />
+
           <Route
             path="/admin/settings"
             element={
@@ -658,6 +671,7 @@ function AuthenticatedApp({
               />
             }
           />
+
         </Routes>
 
 
