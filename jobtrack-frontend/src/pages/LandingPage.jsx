@@ -41,15 +41,57 @@ const LandingPage = ({ user, onLogin, onGetStarted, onDashboard }) => {
   const isAuth = !!user || hasToken;
 
   const [menuOpen, setMenuOpen] = useState(false);
-
   const [activeSection, setActiveSection] = useState("");
+  const [scrollProgress, setScrollProgress] = useState(0);
+
   const shaderCanvasRef = useRef(null);
   const threeContainerRef = useRef(null);
   const cursorRef = useRef(null);
 
-
-
   const closeMenu = () => setMenuOpen(false);
+
+  /* -----------------------------------------------------------
+     TRACK SCROLL PROGRESS FOR CONSTANT NAVBAR INDICATOR
+     Moves horizontally from left to right as the user scrolls
+  ----------------------------------------------------------- */
+  useEffect(() => {
+    let ticking = false;
+
+    const updateScrollProgress = () => {
+      const scrollTop =
+        window.scrollY ||
+        document.documentElement.scrollTop ||
+        document.body.scrollTop ||
+        0;
+
+      const scrollHeight =
+        document.documentElement.scrollHeight -
+        document.documentElement.clientHeight;
+
+      if (scrollHeight > 0) {
+        const progress = Math.min(
+          100,
+          Math.max(0, (scrollTop / scrollHeight) * 100)
+        );
+        setScrollProgress(progress);
+      } else {
+        setScrollProgress(0);
+      }
+      ticking = false;
+    };
+
+    const handleScroll = () => {
+      if (!ticking) {
+        window.requestAnimationFrame(updateScrollProgress);
+        ticking = true;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    updateScrollProgress();
+
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
 
 
@@ -808,7 +850,7 @@ const LandingPage = ({ user, onLogin, onGetStarted, onDashboard }) => {
 
   return (
 
-    <div className="jt-landing min-h-screen overflow-x-hidden bg-transparent text-[#0d1c2f]">
+    <div className="jt-landing min-h-screen overflow-x-clip bg-transparent text-[#0d1c2f]">
       <div className="jt-landing-background" aria-hidden="true">
         <div className="jt-shader-background">
           <canvas ref={shaderCanvasRef} />
@@ -877,13 +919,13 @@ const LandingPage = ({ user, onLogin, onGetStarted, onDashboard }) => {
           opacity: .88;
         }
 
-        .jt-landing > *:not(.jt-landing-background) {
-          position: relative;
-          z-index: 5;
+        .jt-landing {
+          overflow-x: clip;
         }
 
-        .jt-landing .jt-nav {
-          z-index: 100;
+        .jt-landing > *:not(.jt-landing-background):not(.jt-nav) {
+          position: relative;
+          z-index: 5;
         }
 
         .jt-landing .jt-primary,
@@ -897,15 +939,34 @@ const LandingPage = ({ user, onLogin, onGetStarted, onDashboard }) => {
         .jt-container { width: min(1280px, calc(100% - 32px)); margin: 0 auto; }
 
         .jt-nav {
-
-          position: sticky; top: 0; z-index: 100;
-
+          position: -webkit-sticky !important;
+          position: sticky !important;
+          top: 0 !important;
+          z-index: 1000 !important;
           border-bottom: 1px solid rgba(226,232,240,.86);
+          background: rgba(248,249,255,.94);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+        }
 
-          background: rgba(248,249,255,.82);
+        .jt-scroll-progress-track {
+          position: absolute;
+          left: 0;
+          bottom: -1px;
+          width: 100%;
+          height: 3px;
+          background: rgba(226, 232, 240, 0.4);
+          overflow: hidden;
+          pointer-events: none;
+          z-index: 1001;
+        }
 
-          backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-
+        .jt-scroll-progress-line {
+          height: 100%;
+          background: linear-gradient(90deg, #059669 0%, #10b981 35%, #2dd4bf 70%, #4ade80 100%);
+          box-shadow: 0 0 10px rgba(45, 212, 191, 0.75), 0 0 4px rgba(16, 185, 129, 0.5);
+          transition: width 0.08s ease-out;
+          border-radius: 0 999px 999px 0;
         }
 
         .jt-nav-inner { min-height: 78px; display:flex; align-items:center; justify-content:space-between; gap:24px; }
@@ -1519,6 +1580,22 @@ const LandingPage = ({ user, onLogin, onGetStarted, onDashboard }) => {
             </>
           )}
 
+        </div>
+
+        {/* =====================================================
+            SCROLL READING PROGRESS LINE (GRADIENT)
+            Constant fixed navbar with horizontal left-to-right line
+            ===================================================== */}
+        <div
+          className="jt-scroll-progress-track"
+          aria-hidden="true"
+        >
+          <div
+            className="jt-scroll-progress-line"
+            style={{
+              width: `${scrollProgress}%`,
+            }}
+          />
         </div>
 
       </nav>
