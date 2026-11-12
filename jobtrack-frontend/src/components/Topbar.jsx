@@ -1374,20 +1374,65 @@ function Topbar({ user: userProp, onLogout }) {
      ========================================================= */
 
   useEffect(() => {
-    const savedTheme =
-      localStorage.getItem("theme") || "light";
+    const getActiveTheme = () =>
+      document.documentElement.getAttribute("data-theme") ||
+      localStorage.getItem("theme") ||
+      "light";
 
-    setTheme(savedTheme);
+    const syncTheme = (nextVal) => {
+      const active = nextVal || getActiveTheme();
+      setTheme((prev) => (prev !== active ? active : prev));
+    };
 
-    document.documentElement.setAttribute(
-      "data-theme",
-      savedTheme
-    );
+    syncTheme();
+
+    const handleThemeChange = (event) => {
+      if (event?.detail === "dark" || event?.detail === "light") {
+        syncTheme(event.detail);
+      } else {
+        syncTheme();
+      }
+    };
+
+    const handleStorage = (event) => {
+      if (
+        event.key === "theme" &&
+        (event.newValue === "dark" || event.newValue === "light")
+      ) {
+        syncTheme(event.newValue);
+      }
+    };
+
+    document.addEventListener("jobtrack-theme-change", handleThemeChange);
+    window.addEventListener("storage", handleStorage);
+
+    const observer = new MutationObserver(() => {
+      const current = document.documentElement.getAttribute("data-theme");
+      if (current === "dark" || current === "light") {
+        syncTheme(current);
+      }
+    });
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+
+    return () => {
+      document.removeEventListener("jobtrack-theme-change", handleThemeChange);
+      window.removeEventListener("storage", handleStorage);
+      observer.disconnect();
+    };
   }, []);
 
   const handleThemeToggle = () => {
-    const newTheme =
-      theme === "dark" ? "light" : "dark";
+    const currentTheme =
+      document.documentElement.getAttribute("data-theme") ||
+      localStorage.getItem("theme") ||
+      theme ||
+      "light";
+
+    const newTheme = currentTheme === "dark" ? "light" : "dark";
 
     const applyTheme = () => {
       document.documentElement.setAttribute(

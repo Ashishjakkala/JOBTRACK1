@@ -22,7 +22,6 @@ import {
 import client from "../api/client";
 import "./AdminUsers.css";
 
-
 function AdminUsers() {
   // ============================================================
   // USERS
@@ -2320,6 +2319,5 @@ function AdminUsers() {
     </main>
   );
 }
-
 
 export default AdminUsers;

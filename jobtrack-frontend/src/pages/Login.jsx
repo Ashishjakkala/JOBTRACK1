@@ -6,19 +6,16 @@ import {
   EyeOff,
   ArrowRight,
   ShieldCheck,
-  Rocket,
-
 } from "lucide-react";
 
+import Logo from "../components/Logo";
 import client from "../api/client";
-
 
 function Login({
   onLoginSuccess,
   onForgotPassword,
   onRegister,
 }) {
-
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -26,143 +23,118 @@ function Login({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-
   // =========================================================
   // NORMAL LOGIN
   // =========================================================
 
   const handleSubmit = async (e) => {
-
     e.preventDefault();
-
     setError("");
 
-    if (!username.trim() || !password.trim()) {
+    const identifier = username.trim();
 
-      setError(
-        "Please enter your username/email and password."
-      );
-
+    if (!identifier || !password) {
+      setError("Please enter your username/email and password.");
       return;
     }
 
     try {
-
       setLoading(true);
 
-      const response = await client.post(
-        "/auth/login/",
-        {
-          username,
-          password,
-        }
-      );
+      const response = await client.post("/auth/login/", {
+        username: identifier,
+        password,
+      });
 
-      const {
-  access,
-  refresh,
-  user,
-} = response.data;
-     // ------------------------------------------------------
-// Store access token
-// ------------------------------------------------------
+      const data = response?.data || {};
 
-localStorage.setItem(
-  "access",
-  access
-);
+      const access = data.access || data.access_token;
+      const refresh = data.refresh || data.refresh_token;
+      const user = data.user;
 
+      if (!access) {
+        throw new Error(
+          "Login response did not contain an access token. Check the Django login API response."
+        );
+      }
 
-// ------------------------------------------------------
-// Store user information
-// ------------------------------------------------------
+      localStorage.setItem("access", access);
 
-localStorage.setItem(
-  "user",
-  JSON.stringify(user)
-);
+      if (refresh) {
+        localStorage.setItem("refresh", refresh);
+      }
 
+      if (user) {
+        localStorage.setItem("user", JSON.stringify(user));
+      }
 
-// ------------------------------------------------------
-// Store refresh token
-// ------------------------------------------------------
-
-if (refresh) {
-
-  localStorage.setItem(
-    "refresh",
-    refresh
-  );
-}
-
-      // ------------------------------------------------------
-      // Login successful
-      // ------------------------------------------------------
-
-      onLoginSuccess();
-
-
+      if (typeof onLoginSuccess === "function") {
+        onLoginSuccess(user);
+      }
     } catch (err) {
+      console.error("Login error:", err);
 
-      console.error(err);
+      const apiData = err?.response?.data;
 
-      const message =
-        err?.response?.data?.detail ||
-        err?.response?.data?.non_field_errors?.[0] ||
-        "Invalid username or password.";
+      let message =
+        apiData?.detail ||
+        apiData?.message ||
+        apiData?.error ||
+        apiData?.non_field_errors?.[0] ||
+        apiData?.username?.[0] ||
+        apiData?.email?.[0] ||
+        apiData?.password?.[0];
 
-      setError(message);
+      if (err?.response?.status === 401) {
+        message = "Invalid username/email or password.";
+      } else if (err?.response?.status === 400 && !message) {
+        message = "Please check your username/email and password.";
+      } else if (err?.response?.status >= 500) {
+        message =
+          "Server error. Please check the Django backend and try again.";
+      } else if (!err?.response && !message) {
+        message =
+          "Unable to connect to the server. Make sure Django is running.";
+      }
 
-
+      setError(message || "Login failed. Please try again.");
     } finally {
-
       setLoading(false);
-
     }
   };
-
 
   // =========================================================
   // GOOGLE LOGIN
   // =========================================================
 
   const handleGoogleLogin = () => {
-
     setError("");
 
     window.location.href =
       "http://localhost:8000/api/auth/google/login/";
-
   };
-
 
   // =========================================================
   // GITHUB LOGIN
   // =========================================================
 
   const handleGithubLogin = () => {
-
     setError("");
 
     window.location.href =
       "http://localhost:8000/api/auth/github/login/";
-
   };
 
-
   return (
-
     <div className="min-h-screen w-full bg-[#f8fbf9] overflow-hidden">
 
       <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr]">
-
 
         {/* =========================================================
             LEFT — JOBTRACK HERO
         ========================================================== */}
 
         <section className="relative min-h-[680px] lg:min-h-screen overflow-hidden bg-[#dff5e9]">
-
 
           {/* Background glow */}
 
@@ -209,7 +181,6 @@ if (refresh) {
 
           </div>
 
-
           {/* Subtle grid */}
 
           <div
@@ -229,7 +200,6 @@ if (refresh) {
               backgroundSize: "44px 44px",
             }}
           />
-
 
           {/* Decorative circles */}
 
@@ -259,7 +229,6 @@ if (refresh) {
             "
           />
 
-
           {/* Content */}
 
           <div
@@ -277,33 +246,16 @@ if (refresh) {
             "
           >
 
-
-            {/* Logo */}
+            {/* =====================================================
+                NEW LOGO
+            ====================================================== */}
 
             <div className="flex items-center">
 
-              <div
-                className="
-                  flex
-                  h-12
-                  w-12
-                  items-center
-                  justify-center
-                  rounded-2xl
-                  bg-[#078552]
-                  shadow-lg
-                  shadow-[#078552]/20
-                "
-              >
-
-                <Rocket
-                  size={23}
-                  strokeWidth={2.2}
-                  className="text-white"
-                />
-
-              </div>
-
+              <Logo
+                size={48}
+                alt="JobTrack logo"
+              />
 
               <div className="ml-3">
 
@@ -334,11 +286,9 @@ if (refresh) {
 
             </div>
 
-
             {/* Main hero */}
 
             <div className="mt-16 max-w-[620px] lg:mt-[7vh]">
-
 
               {/* Pill */}
 
@@ -382,7 +332,6 @@ if (refresh) {
 
               </div>
 
-
               {/* Heading */}
 
               <h1
@@ -411,7 +360,6 @@ if (refresh) {
 
               </h1>
 
-
               {/* Description */}
 
               <p
@@ -431,7 +379,6 @@ if (refresh) {
 
             </div>
 
-
             {/* Premium illustration */}
 
             <div
@@ -445,7 +392,6 @@ if (refresh) {
                 lg:mt-0
               "
             >
-
 
               {/* Orbit */}
 
@@ -474,7 +420,6 @@ if (refresh) {
                   border-[#0c8054]/10
                 "
               />
-
 
               {/* Floating green sphere */}
 
@@ -505,7 +450,6 @@ if (refresh) {
                 "
               />
 
-
               {/* Illustration */}
 
               <div
@@ -516,7 +460,6 @@ if (refresh) {
                   max-w-full
                 "
               >
-
 
                 {/* Platform */}
 
@@ -546,7 +489,6 @@ if (refresh) {
                     bg-[#8ee3c2]
                   "
                 />
-
 
                 {/* Career bars */}
 
@@ -591,7 +533,6 @@ if (refresh) {
 
                 </div>
 
-
                 {/* Briefcase */}
 
                 <div
@@ -609,8 +550,6 @@ if (refresh) {
                   "
                 >
 
-                  {/* Handle */}
-
                   <div
                     className="
                       absolute
@@ -625,9 +564,6 @@ if (refresh) {
                       border-[#075d43]
                     "
                   />
-
-
-                  {/* Lock */}
 
                   <div
                     className="
@@ -645,7 +581,6 @@ if (refresh) {
                   />
 
                 </div>
-
 
                 {/* Graduation cap */}
 
@@ -724,7 +659,6 @@ if (refresh) {
 
                 </div>
 
-
                 {/* Growth arrow */}
 
                 <div
@@ -764,7 +698,6 @@ if (refresh) {
 
                 </div>
 
-
                 {/* Leaf accents */}
 
                 <div
@@ -802,7 +735,6 @@ if (refresh) {
               </div>
 
             </div>
-
 
             {/* Bottom label */}
 
@@ -857,7 +789,6 @@ if (refresh) {
           "
         >
 
-
           {/* Background decoration */}
 
           <div
@@ -886,7 +817,6 @@ if (refresh) {
             "
           />
 
-
           <div
             className="
               relative
@@ -896,8 +826,9 @@ if (refresh) {
             "
           >
 
-
-            {/* Login brand */}
+            {/* =====================================================
+                NEW LOGO
+            ====================================================== */}
 
             <div
               className="
@@ -907,30 +838,10 @@ if (refresh) {
               "
             >
 
-              <div
-                className="
-                  flex
-                  h-14
-                  w-14
-                  items-center
-                  justify-center
-                  rounded-2xl
-                  bg-gradient-to-br
-                  from-[#078552]
-                  to-[#10b878]
-                  shadow-lg
-                  shadow-[#078552]/20
-                "
-              >
-
-                <Rocket
-                  size={27}
-                  strokeWidth={2.1}
-                  className="text-white"
-                />
-
-              </div>
-
+              <Logo
+                size={56}
+                alt="JobTrack logo"
+              />
 
               <div className="ml-4">
 
@@ -959,7 +870,6 @@ if (refresh) {
               </div>
 
             </div>
-
 
             {/* Heading */}
 
@@ -996,7 +906,6 @@ if (refresh) {
 
               </div>
 
-
               <h2
                 className="
                   font-serif
@@ -1018,7 +927,6 @@ if (refresh) {
 
               </h2>
 
-
               <p
                 className="
                   mt-6
@@ -1031,7 +939,6 @@ if (refresh) {
               </p>
 
             </div>
-
 
             {/* Error */}
 
@@ -1055,7 +962,6 @@ if (refresh) {
 
             )}
 
-
             {/* =====================================================
                 LOGIN FORM
             ====================================================== */}
@@ -1064,7 +970,6 @@ if (refresh) {
               onSubmit={handleSubmit}
               className="space-y-7"
             >
-
 
               {/* Username */}
 
@@ -1085,7 +990,6 @@ if (refresh) {
                   Username or Email
                 </label>
 
-
                 <div className="group relative">
 
                   <Mail
@@ -1100,7 +1004,6 @@ if (refresh) {
                       group-focus-within:text-[#078552]
                     "
                   />
-
 
                   <input
                     id="username"
@@ -1136,7 +1039,6 @@ if (refresh) {
 
               </div>
 
-
               {/* Password */}
 
               <div>
@@ -1163,7 +1065,6 @@ if (refresh) {
                     Password
                   </label>
 
-
                   <button
                     type="button"
                     onClick={onForgotPassword}
@@ -1180,7 +1081,6 @@ if (refresh) {
 
                 </div>
 
-
                 <div className="group relative">
 
                   <Lock
@@ -1195,7 +1095,6 @@ if (refresh) {
                       group-focus-within:text-[#078552]
                     "
                   />
-
 
                   <input
                     id="password"
@@ -1231,7 +1130,6 @@ if (refresh) {
                     "
                   />
 
-
                   <button
                     type="button"
                     onClick={() =>
@@ -1264,7 +1162,6 @@ if (refresh) {
                 </div>
 
               </div>
-
 
               {/* Sign in */}
 
@@ -1306,7 +1203,6 @@ if (refresh) {
                     : "SIGN IN"}
                 </span>
 
-
                 {!loading && (
 
                   <ArrowRight
@@ -1323,7 +1219,6 @@ if (refresh) {
               </button>
 
             </form>
-
 
             {/* =====================================================
                 SOCIAL LOGIN DIVIDER
@@ -1375,7 +1270,6 @@ if (refresh) {
 
             </div>
 
-
             {/* =====================================================
                 GOOGLE + GITHUB
             ====================================================== */}
@@ -1389,10 +1283,7 @@ if (refresh) {
               "
             >
 
-
-              {/* ===================================================
-                  GOOGLE LOGIN
-              ==================================================== */}
+              {/* Google */}
 
               <button
                 type="button"
@@ -1424,8 +1315,6 @@ if (refresh) {
                 "
               >
 
-                {/* Hover glow */}
-
                 <span
                   className="
                     absolute
@@ -1440,9 +1329,6 @@ if (refresh) {
                     group-hover:opacity-100
                   "
                 />
-
-
-                {/* Google icon */}
 
                 <span
                   className="
@@ -1489,11 +1375,9 @@ if (refresh) {
 
                 </span>
 
-
                 <span className="relative z-10">
                   Continue with Google
                 </span>
-
 
                 <ArrowRight
                   size={17}
@@ -1512,10 +1396,7 @@ if (refresh) {
 
               </button>
 
-
-              {/* ===================================================
-                  GITHUB LOGIN
-              ==================================================== */}
+              {/* GitHub */}
 
               <button
                 type="button"
@@ -1548,8 +1429,6 @@ if (refresh) {
                 "
               >
 
-                {/* Green hover glow */}
-
                 <span
                   className="
                     absolute
@@ -1564,9 +1443,6 @@ if (refresh) {
                     group-hover:opacity-100
                   "
                 />
-
-
-                {/* GitHub icon */}
 
                 <span
                   className="
@@ -1594,18 +1470,41 @@ if (refresh) {
                     className="text-white"
                     aria-hidden="true"
                   >
+
                     <path
-                      d="M12 .5C5.65.5.5 5.66.5 12.01c0 5.08 3.29 9.39 7.85 10.91.57.1.78-.25.78-.55v-2.13c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.26-1.28-5.26-5.68 0-1.25.45-2.27 1.18-3.07-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.15 1.17a10.9 10.9 0 0 1 5.74 0c2.19-1.48 3.15-1.17 3.15-1.17.62 1.57.23 2.73.11 3.02.73.8 1.18 1.82 1.18 3.07 0 4.41-2.7 5.38-5.27 5.67.41.36.78 1.06.78 2.14v3.17c0 .3.21.66.79.55A11.52 11.52 0 0 0 23.5 12C23.5 5.66 18.35.5 12 .5Z"
+                      d="
+                        M12 .5C5.65.5.5 5.66.5 12.01
+                        c0 5.08 3.29 9.39 7.85 10.91
+                        .57.1.78-.25.78-.55v-2.13
+                        c-3.2.7-3.88-1.36-3.88-1.36
+                        -.52-1.33-1.28-1.69-1.28-1.69
+                        -1.04-.71.08-.7.08-.7
+                        1.15.08 1.76 1.18 1.76 1.18
+                        1.03 1.76 2.7 1.25 3.36.96
+                        .1-.75.4-1.25.73-1.54
+                        -2.56-.29-5.26-1.28-5.26-5.68
+                        0-1.25.45-2.27 1.18-3.07
+                        -.12-.29-.51-1.45.11-3.02
+                        0 0 .96-.31 3.15 1.17
+                        a10.9 10.9 0 0 1 5.74 0
+                        c2.19-1.48 3.15-1.17 3.15-1.17
+                        .62 1.57.23 2.73.11 3.02
+                        .73.8 1.18 1.82 1.18 3.07
+                        0 4.41-2.7 5.38-5.27 5.67
+                        .41.36.78 1.06.78 2.14v3.17
+                        c0 .3.21.66.79.55
+                        A11.52 11.52 0 0 0 23.5 12
+                        C23.5 5.66 18.35.5 12 .5Z
+                      "
                     />
+
                   </svg>
 
                 </span>
 
-
                 <span className="relative z-10">
                   Continue with GitHub
                 </span>
-
 
                 <ArrowRight
                   size={17}
@@ -1625,7 +1524,6 @@ if (refresh) {
               </button>
 
             </div>
-
 
             {/* =====================================================
                 REGISTER
@@ -1674,7 +1572,6 @@ if (refresh) {
 
             </button>
 
-
             {/* Privacy */}
 
             <div
@@ -1714,10 +1611,7 @@ if (refresh) {
       </div>
 
     </div>
-
   );
-
 }
-
 
 export default Login;

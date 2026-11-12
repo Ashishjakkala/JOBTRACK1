@@ -30,16 +30,16 @@ import client, {
 
 const CLASSIFICATION_STYLE = {
   applied:
-    "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-[0_4px_12px_rgba(16,185,129,0.08)]",
+    "bg-blue-50 text-blue-700 border border-blue-200/80 shadow-[0_2px_8px_rgba(37,99,235,0.08)] dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/40",
 
   interview:
-    "bg-amber-50 text-amber-700 border border-amber-200 shadow-[0_4px_12px_rgba(245,158,11,0.08)]",
+    "bg-amber-50 text-amber-700 border border-amber-200/80 shadow-[0_2px_8px_rgba(245,158,11,0.08)] dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40",
 
   rejected:
-    "bg-slate-100 text-slate-600 border border-slate-200",
+    "bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40",
 
   irrelevant:
-    "bg-slate-100 text-slate-600 border border-slate-200",
+    "bg-slate-100 text-slate-600 border border-slate-200/80 dark:bg-slate-800/50 dark:text-slate-400 dark:border-slate-700/50",
 };
 
 
@@ -840,22 +840,22 @@ function GmailPage({
 
                 {/* Applications */}
 
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 transition-colors hover:bg-emerald-50">
+                <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 transition-colors hover:bg-blue-50 dark:border-blue-900/30 dark:bg-blue-950/20">
 
                   <div className="mb-3 flex items-center justify-between">
 
-                    <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-emerald-600">
+                    <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-blue-600 dark:text-blue-400">
                       Applications
                     </p>
 
                     <CheckCircle2
                       size={14}
-                      className="text-emerald-500"
+                      className="text-blue-500 dark:text-blue-400"
                     />
 
                   </div>
 
-                  <p className="text-xl font-semibold tracking-tight text-emerald-800">
+                  <p className="text-xl font-semibold tracking-tight text-blue-800 dark:text-blue-200">
                     {applicationCount}
                   </p>
 
@@ -1630,16 +1630,18 @@ function GmailPage({
                           : "This email is not linked to an application"
                       }
                       className={`
+                        gmail-email-row
                         group grid grid-cols-1 gap-4
-                        px-5 py-5
-                        transition-all duration-200
+                        px-5 py-4
+                        rounded-xl
+                        transition-all duration-200 ease-out
 
                         ${
                           getApplicationId(
                             emailItem
                           )
-                            ? "cursor-pointer hover:bg-emerald-50/50 hover:shadow-[inset_3px_0_0_rgba(16,185,129,0.7)]"
-                            : "hover:bg-slate-50/80"
+                            ? "cursor-pointer hover:bg-white hover:shadow-[0_10px_25px_-5px_rgba(15,23,42,0.08),0_4px_10px_-3px_rgba(15,23,42,0.04)] hover:-translate-y-1 hover:scale-[1.01] relative hover:z-10 hover:border-l-4 hover:border-l-blue-600 dark:hover:bg-[#202522] dark:hover:shadow-[0_10px_25px_rgba(0,0,0,0.5)] dark:hover:border-l-blue-500"
+                            : "hover:bg-slate-50/80 hover:-translate-y-0.5 hover:scale-[1.005] relative hover:z-10 dark:hover:bg-[#202522]"
                         }
 
                         md:grid-cols-[220px_1fr_130px_120px]
@@ -1653,21 +1655,21 @@ function GmailPage({
 
                       <div className="flex min-w-0 items-center gap-3">
 
-                        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white shadow-sm">
+                        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-gradient-to-br from-slate-50 to-white shadow-sm dark:border-slate-700 dark:from-slate-800 dark:to-slate-900">
 
                           <Mail
                             size={15}
-                            className="text-slate-500"
+                            className="text-slate-500 dark:text-slate-400"
                           />
 
-                          <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+                          <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#ea4335] dark:border-slate-800" />
 
                         </div>
 
 
                         <div className="min-w-0">
 
-                          <p className="truncate text-[13px] font-semibold text-slate-800">
+                          <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-slate-200">
 
                             {emailItem.company ||
                               emailItem.sender ||
@@ -1690,7 +1692,7 @@ function GmailPage({
 
                         <div className="flex min-w-0 items-center gap-2">
 
-                          <p className="truncate text-[13px] font-semibold text-slate-800">
+                          <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-slate-200">
 
                             {emailItem.subject ||
                               "No subject"}
@@ -1703,7 +1705,7 @@ function GmailPage({
 
                             <ArrowUpRight
                               size={13}
-                              className="shrink-0 text-slate-300 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-emerald-600"
+                              className="shrink-0 text-slate-300 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                             />
 
                           )}

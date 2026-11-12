@@ -196,26 +196,49 @@ function TrackerPage({
         intentionally scoped to the tracker Add Application controls.
       */}
       <style>{`
+        html[data-theme="dark"] .jobtrack-tracker-add-application-header,
+        [data-theme="dark"] .jobtrack-tracker-add-application-header,
         .jobtrack-tracker-add-application-header {
           background: #ffffff !important;
-          color: #111827 !important;
-          -webkit-text-fill-color: #111827 !important;
+          background-color: #ffffff !important;
+          color: #0f172a !important;
+          -webkit-text-fill-color: #0f172a !important;
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22) !important;
         }
 
+        html[data-theme="dark"] .jobtrack-tracker-add-application-header svg,
+        [data-theme="dark"] .jobtrack-tracker-add-application-header svg,
         .jobtrack-tracker-add-application-header svg {
-          color: #111827 !important;
-          stroke: #111827 !important;
+          color: #0f172a !important;
+          stroke: #0f172a !important;
         }
 
+        html[data-theme="dark"] .jobtrack-tracker-add-application-header:hover,
+        [data-theme="dark"] .jobtrack-tracker-add-application-header:hover,
         .jobtrack-tracker-add-application-header:hover {
-          background: #f5f3ff !important;
+          background: #f1f5f9 !important;
+          background-color: #f1f5f9 !important;
           color: #6d28d9 !important;
           -webkit-text-fill-color: #6d28d9 !important;
         }
 
+        html[data-theme="dark"] .jobtrack-tracker-add-application-header:hover svg,
+        [data-theme="dark"] .jobtrack-tracker-add-application-header:hover svg,
         .jobtrack-tracker-add-application-header:hover svg {
           color: #6d28d9 !important;
           stroke: #6d28d9 !important;
+        }
+
+        html[data-theme="dark"] .jobtrack-tracker-add-application-empty,
+        html[data-theme="dark"] .jobtrack-tracker-add-application-floating,
+        [data-theme="dark"] .jobtrack-tracker-add-application-empty,
+        [data-theme="dark"] .jobtrack-tracker-add-application-floating {
+          background: #0f9f8f !important;
+          background-color: #0f9f8f !important;
+          color: #ffffff !important;
+          -webkit-text-fill-color: #ffffff !important;
+          border: 1px solid rgba(255, 255, 255, 0.2) !important;
+          box-shadow: 0 10px 25px rgba(15, 159, 143, 0.35) !important;
         }
 
         .jobtrack-tracker-add-application-empty,
@@ -225,10 +248,28 @@ function TrackerPage({
           -webkit-text-fill-color: #ffffff !important;
         }
 
+        html[data-theme="dark"] .jobtrack-tracker-add-application-empty svg,
+        html[data-theme="dark"] .jobtrack-tracker-add-application-floating svg,
+        [data-theme="dark"] .jobtrack-tracker-add-application-empty svg,
+        [data-theme="dark"] .jobtrack-tracker-add-application-floating svg {
+          color: #ffffff !important;
+          stroke: #ffffff !important;
+        }
+
         .jobtrack-tracker-add-application-empty svg,
         .jobtrack-tracker-add-application-floating svg {
           color: #ffffff !important;
           stroke: #ffffff !important;
+        }
+
+        html[data-theme="dark"] .jobtrack-tracker-add-application-empty:hover,
+        html[data-theme="dark"] .jobtrack-tracker-add-application-floating:hover,
+        [data-theme="dark"] .jobtrack-tracker-add-application-empty:hover,
+        [data-theme="dark"] .jobtrack-tracker-add-application-floating:hover {
+          background: #0d8a7c !important;
+          background-color: #0d8a7c !important;
+          color: #ffffff !important;
+          -webkit-text-fill-color: #ffffff !important;
         }
 
         .jobtrack-tracker-add-application-empty:hover,
@@ -303,13 +344,9 @@ function TrackerPage({
                   h-11
                   px-5
                   rounded-xl
-                  bg-white
-                  text-[#111827]
                   text-[12px]
                   font-semibold
                   shadow-lg
-                  hover:bg-violet-50
-                  hover:text-violet-700
                   transition-all
                 "
               >

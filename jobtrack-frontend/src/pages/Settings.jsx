@@ -95,15 +95,20 @@ function Settings({ onConnectGmail }) {
      ========================================================= */
 
   useEffect(() => {
-    document.documentElement.setAttribute(
-      "data-theme",
-      theme
-    );
+    const currentAttr = document.documentElement.getAttribute("data-theme");
+    if (currentAttr !== theme) {
+      document.documentElement.setAttribute(
+        "data-theme",
+        theme
+      );
+    }
 
-    localStorage.setItem(
-      "theme",
-      theme
-    );
+    if (localStorage.getItem("theme") !== theme) {
+      localStorage.setItem(
+        "theme",
+        theme
+      );
+    }
 
     document.dispatchEvent(
       new CustomEvent("jobtrack-theme-change", {
@@ -114,9 +119,27 @@ function Settings({ onConnectGmail }) {
 
 
   useEffect(() => {
+    const syncTheme = (val) => {
+      const active =
+        val ||
+        document.documentElement.getAttribute("data-theme") ||
+        localStorage.getItem("theme") ||
+        "light";
+      setTheme((prev) => (prev !== active ? active : prev));
+    };
+
     const handleThemeChange = (event) => {
-      if (event.detail === "dark" || event.detail === "light") {
-        setTheme(event.detail);
+      if (event?.detail === "dark" || event?.detail === "light") {
+        syncTheme(event.detail);
+      }
+    };
+
+    const handleStorage = (event) => {
+      if (
+        event.key === "theme" &&
+        (event.newValue === "dark" || event.newValue === "light")
+      ) {
+        syncTheme(event.newValue);
       }
     };
 
@@ -124,12 +147,27 @@ function Settings({ onConnectGmail }) {
       "jobtrack-theme-change",
       handleThemeChange
     );
+    window.addEventListener("storage", handleStorage);
+
+    const observer = new MutationObserver(() => {
+      const current = document.documentElement.getAttribute("data-theme");
+      if (current === "dark" || current === "light") {
+        syncTheme(current);
+      }
+    });
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
 
     return () => {
       document.removeEventListener(
         "jobtrack-theme-change",
         handleThemeChange
       );
+      window.removeEventListener("storage", handleStorage);
+      observer.disconnect();
     };
   }, []);
 

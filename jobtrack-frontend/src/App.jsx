@@ -51,6 +51,7 @@ import AdminSettings from "./pages/AdminSettings";
 import AdminAIAnalytics from "./pages/AdminAIAnalytics";
 
 import "./App.css";
+import "./pages/AdminDarkTheme.css";
 
 
 /* =========================================================

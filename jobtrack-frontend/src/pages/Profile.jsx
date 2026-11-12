@@ -445,7 +445,7 @@ function Profile() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f7f8fa] text-[#17201f]">
+    <div className="profile-page min-h-screen bg-[#f7f8fa] text-[#17201f]">
 
       {/* ============================================================
           PAGE
@@ -470,7 +470,7 @@ function Profile() {
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-5">
 
             <div>
-              <h1 className="text-[32px] md:text-[40px] font-semibold tracking-[-0.035em] text-[#151918]">
+              <h1 className="profile-heading text-[32px] md:text-[40px] font-semibold tracking-[-0.035em] text-[#151918]">
                 Profile settings
               </h1>
 
@@ -479,7 +479,7 @@ function Profile() {
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-2 self-start md:self-auto px-3 py-2 rounded-lg bg-white border border-[#e2e7e5]">
+            <div className="inline-flex items-center gap-2 self-start md:self-auto px-3 py-2 rounded-lg bg-white border border-[#e2e7e5] profile-active-pill">
               <span className="w-2 h-2 rounded-full bg-[#14b8a6]" />
 
               <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#47716b]">
@@ -494,10 +494,10 @@ function Profile() {
             PROFILE HERO
         ============================================================ */}
 
-        <section className="relative overflow-visible rounded-2xl border border-[#dfe5e3] bg-white shadow-[0_8px_30px_rgba(25,35,32,0.05)] mb-7">
+        <section className="profile-hero relative overflow-visible rounded-2xl border border-[#dfe5e3] bg-white shadow-[0_8px_30px_rgba(25,35,32,0.05)] mb-7">
 
           {/* Decorative top */}
-          <div className="h-[92px] bg-gradient-to-r from-[#eaf8f5] via-[#f4f5fc] to-[#f0ebfb]" />
+          <div className="profile-hero-banner h-[92px] bg-gradient-to-r from-[#eaf8f5] via-[#f4f5fc] to-[#f0ebfb]" />
 
           <div className="px-6 md:px-8 pb-7">
 
@@ -599,24 +599,23 @@ function Profile() {
                 <div
                   role="heading"
                   aria-level="2"
-                  className="text-[24px] font-semibold tracking-[-0.02em] truncate"
-                  style={{ color: "#151918" }}
+                  className="profile-name text-[24px] font-semibold tracking-[-0.02em] truncate text-[#151918]"
                 >
                   {fullName}
                 </div>
 
-                <p className="text-[14px] text-[#707a77] mt-1 truncate">
+                <p className="profile-email text-[14px] text-[#707a77] mt-1 truncate">
                   {email}
                 </p>
 
                 <div className="flex flex-wrap gap-2 mt-3">
 
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#edf9f7] border border-[#d1eee9] text-[#087f72] text-[10px] font-bold uppercase tracking-[0.08em]">
+                  <span className="profile-badge-verified inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#edf9f7] border border-[#d1eee9] text-[#087f72] text-[10px] font-bold uppercase tracking-[0.08em]">
                     <ShieldCheck size={12} />
                     Verified
                   </span>
 
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#f3f0fb] border border-[#e5def6] text-[#6941a5] text-[10px] font-bold uppercase tracking-[0.08em]">
+                  <span className="profile-badge-member inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#f3f0fb] border border-[#e5def6] text-[#6941a5] text-[10px] font-bold uppercase tracking-[0.08em]">
                     JobTrack member
                   </span>
 
