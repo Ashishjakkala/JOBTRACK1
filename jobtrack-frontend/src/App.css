@@ -3501,8 +3501,24 @@ html[data-theme="dark"] [class*="bg-[#07152d]"], html[data-theme="dark"] [class*
   background-color: #080d12 !important;
 }
 
-html[data-theme="dark"] [class*="from-white"][class*="to-[#dff8eb]"], html[data-theme="dark"] [class*="from-white"][class*="via-[#f6fffb]"] {
-  background-image: linear-gradient(135deg, #151c19 0%, #17221f 55%, #17372f 100%) !important;
+html[data-theme="dark"] [class*="from-white"][class*="to-[#dff8eb]"],
+html[data-theme="dark"] [class*="from-white"][class*="via-[#f6fffb]"],
+html[data-theme="dark"] [class*="from-[#f4fffa]"],
+html[data-theme="dark"] [class*="to-[#e8fbf2]"],
+html[data-theme="dark"] [class*="from-[#e7fbf2]"],
+html[data-theme="dark"] [class*="to-[#e0f8ed]"],
+html[data-theme="dark"] [class*="from-emerald-50/70"],
+html[data-theme="dark"] [class*="to-teal-50/40"],
+html[data-theme="dark"] .dashboard-ai-insights-header {
+  background-image: linear-gradient(135deg, #151c19 0%, #17221f 55%, #182723 100%) !important;
+  background-color: #17221f !important;
+  border-color: #27352f !important;
+}
+
+html[data-theme="dark"] .dashboard-ai-insights,
+html[data-theme="dark"] [class*="rounded-[30px]"][class*="bg-white"] {
+  background-color: #161d1a !important;
+  border-color: #27352f !important;
 }
 
 html[data-theme="dark"] [class*="bg-emerald-200\/30"], html[data-theme="dark"] [class*="bg-teal-100\/30"], html[data-theme="dark"] [class*="bg-emerald-100\/40"] {

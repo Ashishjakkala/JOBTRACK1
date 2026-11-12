@@ -2205,6 +2205,15 @@ class GmailHistoryView(APIView):
             user=request.user
         ).exists()
 
+        if not connected:
+            return Response({
+                "connected": False,
+                "email": "",
+                "emails": [],
+                "totalProcessed": 0,
+                "total_processed": 0,
+            })
+
         # ----------------------------------------------------
         # GET GMAIL TOUCHPOINT HISTORY
         #
@@ -2533,6 +2542,12 @@ def google_disconnect(request):
             print("GOOGLE TOKEN REVOKE ERROR:", repr(e))
 
     credential.delete()
+
+    # Clear synced Gmail touchpoints for this user so disconnected emails do not linger
+    Touchpoint.objects.filter(
+        application__user=request.user,
+        gmail_message_id__isnull=False,
+    ).exclude(gmail_message_id="").delete()
 
     return Response(
         {

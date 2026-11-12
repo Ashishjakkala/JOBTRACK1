@@ -5,6 +5,8 @@ import {
   Routes,
   Route,
   Navigate,
+  useLocation,
+  useNavigate,
 } from "react-router-dom";
 
 import client from "./api/client";
@@ -776,6 +778,45 @@ function App() {
     "landing"
   );
 
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const isUserAdmin =
+    user?.is_staff === true ||
+    user?.is_superuser === true;
+
+  /* =========================================================
+     EXPLICIT LANDING PAGE ROUTE (/landing)
+     Accessible anytime, logged in or logged out
+     ========================================================= */
+
+  if (location.pathname === "/landing") {
+    return (
+      <LandingPage
+        user={user}
+        onLogin={() => {
+          if (isLoggedIn) {
+            navigate(isUserAdmin ? "/admin" : "/");
+          } else {
+            setAuthView("login");
+            navigate("/");
+          }
+        }}
+        onGetStarted={() => {
+          if (isLoggedIn) {
+            navigate(isUserAdmin ? "/admin" : "/");
+          } else {
+            setAuthView("register");
+            navigate("/");
+          }
+        }}
+        onDashboard={() => {
+          navigate(isUserAdmin ? "/admin" : "/");
+        }}
+      />
+    );
+  }
+
 
   /* =========================================================
      LOGOUT
@@ -885,6 +926,12 @@ function App() {
               "register"
             )
           }
+
+          onLanding={() =>
+            setAuthView(
+              "landing"
+            )
+          }
         />
       );
     }
@@ -911,6 +958,12 @@ function App() {
               "login"
             )
           }
+
+          onLanding={() =>
+            setAuthView(
+              "landing"
+            )
+          }
         />
       );
     }
@@ -929,6 +982,12 @@ function App() {
           onBackToLogin={() =>
             setAuthView(
               "login"
+            )
+          }
+
+          onLanding={() =>
+            setAuthView(
+              "landing"
             )
           }
         />

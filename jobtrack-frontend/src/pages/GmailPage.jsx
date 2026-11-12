@@ -191,6 +191,14 @@ function GmailPage({
         isConnected
       );
 
+      if (!isConnected) {
+        setEmail("");
+        setEmails([]);
+        setTotalProcessed(0);
+        setLastSynced(null);
+        return;
+      }
+
       setEmail(
         res.data.email || ""
       );
@@ -203,13 +211,9 @@ function GmailPage({
         res.data.total_processed || 0
       );
 
-      if (isConnected) {
-        setLastSynced(
-          new Date()
-        );
-      } else {
-        setLastSynced(null);
-      }
+      setLastSynced(
+        new Date()
+      );
 
     } catch (err) {
       console.error(
@@ -492,73 +496,76 @@ function GmailPage({
   // FILTER EMAILS
   // ==========================================================
 
-  const filteredEmails =
-    emails.filter(
-      (emailItem) => {
-        const subject =
-          emailItem.subject || "";
+  const filteredEmails = !connected
+    ? []
+    : emails.filter(
+        (emailItem) => {
+          const subject =
+            emailItem.subject || "";
 
-        const classification =
-          emailItem.classification || "";
+          const classification =
+            emailItem.classification || "";
 
-        const status =
-          emailItem.status || "";
+          const status =
+            emailItem.status || "";
 
-        const company =
-          emailItem.company || "";
+          const company =
+            emailItem.company || "";
 
-        const sender =
-          emailItem.sender || "";
+          const sender =
+            emailItem.sender || "";
 
-        const search =
-          searchTerm.toLowerCase();
+          const search =
+            searchTerm.toLowerCase();
 
-        const matchesSearch =
-          subject
-            .toLowerCase()
-            .includes(search) ||
+          const matchesSearch =
+            subject
+              .toLowerCase()
+              .includes(search) ||
 
-          classification
-            .toLowerCase()
-            .includes(search) ||
+            classification
+              .toLowerCase()
+              .includes(search) ||
 
-          status
-            .toLowerCase()
-            .includes(search) ||
+            status
+              .toLowerCase()
+              .includes(search) ||
 
-          company
-            .toLowerCase()
-            .includes(search) ||
+            company
+              .toLowerCase()
+              .includes(search) ||
 
-          sender
-            .toLowerCase()
-            .includes(search);
+            sender
+              .toLowerCase()
+              .includes(search);
 
-        return (
-          matchesSearch &&
-          isEmailInDateFilter(emailItem)
-        );
-      }
-    );
+          return (
+            matchesSearch &&
+            isEmailInDateFilter(emailItem)
+          );
+        }
+      );
 
 
   // ==========================================================
   // COUNTS
   // ==========================================================
 
-  const applicationCount =
-    emails.filter(
-      (item) =>
-        item.classification ===
-        "applied"
-    ).length;
+  const applicationCount = !connected
+    ? 0
+    : emails.filter(
+        (item) =>
+          item.classification ===
+          "applied"
+      ).length;
 
-  const interviewCount =
-    emails.filter(
-      (item) =>
-        item.classification ===
-        "interview"
-    ).length;
+  const interviewCount = !connected
+    ? 0
+    : emails.filter(
+        (item) =>
+          item.classification ===
+          "interview"
+      ).length;
 
 
   // ==========================================================
@@ -1531,13 +1538,13 @@ function GmailPage({
 
               <div className="relative mx-auto mb-5 flex h-16 w-16 items-center justify-center">
 
-                <div className="absolute inset-0 rounded-2xl bg-emerald-100 blur-xl" />
+                <div className="absolute inset-0 rounded-2xl bg-slate-200/60 dark:bg-slate-800 blur-xl" />
 
-                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
 
                   <Mail
                     size={23}
-                    className="text-slate-500"
+                    className="text-slate-500 dark:text-slate-400"
                   />
 
                 </div>
@@ -1545,18 +1552,22 @@ function GmailPage({
               </div>
 
 
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
 
-                {searchTerm
+                {!connected
+                  ? "Gmail account disconnected"
+                  : searchTerm
                   ? "No emails found"
                   : "No synced emails yet"}
 
               </h3>
 
 
-              <p className="mx-auto mt-2 max-w-md text-[12px] leading-6 text-slate-500">
+              <p className="mx-auto mt-2 max-w-md text-[12px] leading-6 text-slate-500 dark:text-slate-400">
 
-                {searchTerm
+                {!connected
+                  ? "Connect your Gmail account above to sync and view your application emails."
+                  : searchTerm
                   ? "Try changing your search term."
                   : "Connect Gmail and hit Sync Gmail to pull in your application updates."}
 

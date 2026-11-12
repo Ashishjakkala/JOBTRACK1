@@ -32,6 +32,19 @@
   gap: 12px;
 
   padding: 4px 10px 26px;
+
+  text-decoration: none;
+
+  color: inherit;
+
+  cursor: pointer;
+
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.sidebar-brand:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
 }
 
 

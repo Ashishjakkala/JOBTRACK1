@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   ArrowLeft,
@@ -9,7 +10,17 @@ import {
 } from "lucide-react";
 import client from "../api/client";
 
-function ForgotPassword({ onBackToLogin }) {
+function ForgotPassword({ onBackToLogin, onLanding }) {
+  const navigate = useNavigate();
+
+  const handleGoLanding = () => {
+    if (onLanding) {
+      onLanding();
+    } else {
+      navigate("/landing");
+    }
+  };
+
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
@@ -59,7 +70,20 @@ function ForgotPassword({ onBackToLogin }) {
             <div className="absolute bottom-[-160px] right-[-80px] w-96 h-96 rounded-full bg-[#b8efd0]/40 blur-3xl" />
 
             {/* Logo */}
-            <div className="relative z-10 flex items-center gap-3">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleGoLanding}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleGoLanding();
+                }
+              }}
+              className="relative z-10 flex items-center gap-3 cursor-pointer transition hover:opacity-85 select-none"
+              title="Go to JobTrack Landing Page"
+              aria-label="Go to JobTrack Landing Page"
+            >
               <div className="w-11 h-11 rounded-xl bg-[#087f4f] text-white flex items-center justify-center shadow-[0_8px_24px_rgba(8,127,79,0.25)]">
                 <span className="text-xl font-bold">J</span>
               </div>

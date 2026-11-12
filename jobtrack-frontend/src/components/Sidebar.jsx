@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
 import {
   LayoutGrid,
   ListChecks,
@@ -129,7 +129,12 @@ function UserSidebar({ onLogout }) {
 
       {/* BRAND */}
 
-      <div className="sidebar-brand">
+      <Link
+        to="/landing"
+        className="sidebar-brand"
+        title="Go to JobTrack Landing Page"
+        aria-label="Go to JobTrack Landing Page"
+      >
 
         <Logo size={40} />
 
@@ -143,7 +148,7 @@ function UserSidebar({ onLogout }) {
           </div>
         </div>
 
-      </div>
+      </Link>
 
 
       {/* NAVIGATION */}
@@ -224,7 +229,12 @@ function AdminSidebar({ onLogout }) {
 
       {/* BRAND */}
 
-      <div className="sidebar-brand">
+      <Link
+        to="/landing"
+        className="sidebar-brand"
+        title="Go to JobTrack Landing Page"
+        aria-label="Go to JobTrack Landing Page"
+      >
 
         <Logo size={40} />
 
@@ -240,7 +250,7 @@ function AdminSidebar({ onLogout }) {
 
         </div>
 
-      </div>
+      </Link>
 
 
       {/* ADMIN NAVIGATION */}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Mail,
   Lock,
@@ -15,7 +16,18 @@ function Login({
   onLoginSuccess,
   onForgotPassword,
   onRegister,
+  onLanding,
 }) {
+  const navigate = useNavigate();
+
+  const handleGoLanding = () => {
+    if (onLanding) {
+      onLanding();
+    } else {
+      navigate("/landing");
+    }
+  };
+
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -250,7 +262,20 @@ function Login({
                 NEW LOGO
             ====================================================== */}
 
-            <div className="flex items-center">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleGoLanding}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleGoLanding();
+                }
+              }}
+              className="flex items-center cursor-pointer transition hover:opacity-85 select-none"
+              title="Go to JobTrack Landing Page"
+              aria-label="Go to JobTrack Landing Page"
+            >
 
               <Logo
                 size={48}
@@ -831,11 +856,26 @@ function Login({
             ====================================================== */}
 
             <div
+              role="button"
+              tabIndex={0}
+              onClick={handleGoLanding}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleGoLanding();
+                }
+              }}
               className="
                 mb-10
                 flex
                 items-center
+                cursor-pointer
+                transition
+                hover:opacity-85
+                select-none
               "
+              title="Go to JobTrack Landing Page"
+              aria-label="Go to JobTrack Landing Page"
             >
 
               <Logo

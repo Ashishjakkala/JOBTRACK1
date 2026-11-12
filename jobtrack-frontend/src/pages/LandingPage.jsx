@@ -35,7 +35,10 @@ import Logo from "../components/Logo";
 
 
 
-const LandingPage = ({ onLogin, onGetStarted }) => {
+const LandingPage = ({ user, onLogin, onGetStarted, onDashboard }) => {
+
+  const hasToken = typeof window !== "undefined" && !!localStorage.getItem("access");
+  const isAuth = !!user || hasToken;
 
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -1416,17 +1419,31 @@ const LandingPage = ({ onLogin, onGetStarted }) => {
 
           <div className="jt-nav-actions">
 
-            <button type="button" className="jt-login" onClick={onLogin}>
+            {isAuth ? (
+              <button
+                type="button"
+                className="jt-primary jt-nav-cta"
+                onClick={onDashboard || onLogin}
+                style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}
+              >
+                <span>DASHBOARD</span>
+                <span aria-hidden="true">&rarr;</span>
+              </button>
+            ) : (
+              <>
+                <button type="button" className="jt-login" onClick={onLogin}>
 
-              LOGIN
+                  LOGIN
 
-            </button>
+                </button>
 
-            <button type="button" className="jt-primary jt-nav-cta" onClick={onGetStarted}>
+                <button type="button" className="jt-primary jt-nav-cta" onClick={onGetStarted}>
 
-              GET STARTED
+                  GET STARTED
 
-            </button>
+                </button>
+              </>
+            )}
 
           </div>
 
@@ -1474,17 +1491,33 @@ const LandingPage = ({ onLogin, onGetStarted }) => {
 
           ))}
 
-          <button type="button" className="jt-login" onClick={() => { closeMenu(); onLogin?.(); }}>
+          {isAuth ? (
+            <button
+              type="button"
+              className="jt-primary jt-nav-cta"
+              onClick={() => {
+                closeMenu();
+                if (onDashboard) onDashboard();
+                else onLogin?.();
+              }}
+            >
+              DASHBOARD &rarr;
+            </button>
+          ) : (
+            <>
+              <button type="button" className="jt-login" onClick={() => { closeMenu(); onLogin?.(); }}>
 
-            LOGIN
+                LOGIN
 
-          </button>
+              </button>
 
-          <button type="button" className="jt-primary jt-nav-cta" onClick={() => { closeMenu(); onGetStarted?.(); }}>
+              <button type="button" className="jt-primary jt-nav-cta" onClick={() => { closeMenu(); onGetStarted?.(); }}>
 
-            GET STARTED
+                GET STARTED
 
-          </button>
+              </button>
+            </>
+          )}
 
         </div>
 

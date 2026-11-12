@@ -456,7 +456,7 @@ function DashboardPage() {
               HERO
           ====================================================== */}
 
-          <section className="relative overflow-hidden rounded-[34px] border border-white/80 bg-gradient-to-br from-white via-[#f6fffb] to-[#dff8eb] px-7 py-9 shadow-[0_20px_70px_rgba(16,65,48,0.08)] sm:px-10 sm:py-12 lg:px-14 lg:py-14">
+          <section className="relative overflow-hidden rounded-[34px] border border-white/80 bg-gradient-to-br from-white via-[#f6fffb] to-[#dff8eb] px-7 py-9 shadow-[0_20px_70px_rgba(16,65,48,0.08)] sm:px-10 sm:py-12 lg:px-14 lg:py-14 dark:border-[#27352f] dark:from-[#151c19] dark:via-[#17221f] dark:to-[#17372f]">
             {/* Decorative circles */}
             <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full border border-emerald-200/40" />
 
@@ -613,25 +613,25 @@ function DashboardPage() {
               AI CAREER INSIGHTS
           ====================================================== */}
 
-          <section className="mt-7 overflow-hidden rounded-[30px] border border-emerald-100 bg-white shadow-[0_18px_60px_rgba(16,65,48,0.06)]">
-            <div className="border-b border-emerald-100 bg-gradient-to-br from-[#f4fffa] via-white to-[#e8fbf2] p-6 sm:p-8 lg:p-9">
+          <section className="dashboard-ai-insights mt-7 overflow-hidden rounded-[30px] border border-emerald-100 bg-white shadow-[0_18px_60px_rgba(16,65,48,0.06)] dark:border-[#27352f] dark:bg-[#161d1a]">
+            <div className="dashboard-ai-insights-header border-b border-emerald-100 bg-gradient-to-br from-[#f4fffa] via-white to-[#e8fbf2] p-6 sm:p-8 lg:p-9 dark:border-[#27352f] dark:from-[#151c19] dark:via-[#17221f] dark:to-[#182723]">
               <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
                     <BrainCircuit size={22} />
                   </div>
 
                   <div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700 shadow-sm">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700 shadow-sm dark:border-[#2f3d36] dark:bg-[#1f2824] dark:text-emerald-300">
                       <Sparkles size={12} />
                       AI Career Insights
                     </div>
 
-                    <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#07152d] sm:text-4xl">
+                    <h2 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#07152d] sm:text-4xl dark:text-[#f1f3f1]">
                       Understand your job-market fit.
                     </h2>
 
-                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500">
+                    <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
                       JobTrack analyzes your AI Job Match history to show where
                       you fit best, what you already do well and which skills
                       keep appearing as gaps.
@@ -641,20 +641,20 @@ function DashboardPage() {
 
                 {careerInsights && (
                   <div className="flex shrink-0 items-center gap-3">
-                    <div className="rounded-2xl border border-emerald-100 bg-white px-5 py-4 text-center shadow-sm">
-                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                    <div className="rounded-2xl border border-emerald-100 bg-white px-5 py-4 text-center shadow-sm dark:border-[#27352f] dark:bg-[#1f2824]">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-400">
                         Average match
                       </p>
-                      <p className="mt-1 text-3xl font-black text-emerald-600">
+                      <p className="mt-1 text-3xl font-black text-emerald-600 dark:text-emerald-400">
                         {careerInsights.average_score ?? 0}%
                       </p>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-center shadow-sm">
-                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                    <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-center shadow-sm dark:border-[#27352f] dark:bg-[#1f2824]">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-400">
                         Jobs analyzed
                       </p>
-                      <p className="mt-1 text-3xl font-black text-[#07152d]">
+                      <p className="mt-1 text-3xl font-black text-[#07152d] dark:text-[#f1f3f1]">
                         {careerInsights.total_analyses ?? 0}
                       </p>
                     </div>
@@ -695,16 +695,16 @@ function DashboardPage() {
               </div>
             ) : !careerInsights || careerInsights.total_analyses === 0 ? (
               <div className="p-6 sm:p-8 lg:p-9">
-                <div className="rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 px-6 py-10 text-center">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm">
+                <div className="rounded-2xl border border-dashed border-emerald-200 bg-emerald-50/40 px-6 py-10 text-center dark:border-[#2f3d36] dark:bg-[#141b18]">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm dark:bg-[#1f2824] dark:text-emerald-400">
                     <BarChart3 size={21} />
                   </div>
 
-                  <h3 className="mt-4 text-lg font-semibold text-[#07152d]">
+                  <h3 className="mt-4 text-lg font-semibold text-[#07152d] dark:text-[#f1f3f1]">
                     Your career pattern will appear here
                   </h3>
 
-                  <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
+                  <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500 dark:text-slate-400">
                     Analyze a few jobs with AI Job Match and JobTrack will turn
                     those results into personalized career insights.
                   </p>
@@ -712,7 +712,7 @@ function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => navigate("/discovery")}
-                    className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#07152d] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#10223e]"
+                    className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#07152d] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#10223e] dark:bg-emerald-600 dark:hover:bg-emerald-500"
                   >
                     Analyze jobs
                     <ArrowRight size={15} />
@@ -1259,16 +1259,16 @@ function DashboardPage() {
 
             {copilotPlan && (
               <div className="p-6 sm:p-8 lg:p-9">
-                <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/40 p-5 sm:p-6">
+                <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/40 p-5 sm:p-6 dark:border-[#27352f] dark:from-[#151c19] dark:via-[#17221f] dark:to-[#182723]">
                   <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400">
                         Plan ready
                       </p>
-                      <h3 className="mt-1 text-2xl font-semibold tracking-tight text-[#07152d]">
+                      <h3 className="mt-1 text-2xl font-semibold tracking-tight text-[#07152d] dark:text-[#f1f3f1]">
                         {copilotGoal?.target_role || "Career goal"}
                       </h3>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
+                      <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
                         Your complete Career Copilot roadmap is ready. Open the full plan
                         to see every week and all recommended actions.
                       </p>
@@ -1651,29 +1651,29 @@ function DashboardPage() {
               </div>
 
               {/* Career tip */}
-              <div className="rounded-[30px] border border-emerald-100 bg-gradient-to-br from-[#e7fbf2] to-white p-7 shadow-[0_18px_60px_rgba(16,65,48,0.05)]">
+              <div className="rounded-[30px] border border-emerald-100 bg-gradient-to-br from-[#e7fbf2] to-white p-7 shadow-[0_18px_60px_rgba(16,65,48,0.05)] dark:border-[#27352f] dark:from-[#151c19] dark:to-[#17221f]">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-sm">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-600 shadow-sm dark:bg-[#1f2824] dark:text-emerald-400">
                     <Sparkles size={17} />
                   </div>
 
-                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-400">
                     Career tip
                   </p>
                 </div>
 
-                <h3 className="mt-5 text-xl font-semibold tracking-tight text-[#07152d]">
+                <h3 className="mt-5 text-xl font-semibold tracking-tight text-[#07152d] dark:text-[#f1f3f1]">
                   Consistency creates opportunities.
                 </h3>
 
-                <p className="mt-3 text-sm leading-6 text-slate-500">
+                <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-slate-400">
                   Keep your applications updated, follow up on interviews and
                   use your tracker to stay focused.
                 </p>
 
                 <button
                   onClick={() => navigate("/tracker")}
-                  className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#07152d] transition hover:text-emerald-700"
+                  className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#07152d] transition hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300"
                 >
                   Continue tracking
                   <ArrowRight size={15} />
@@ -1686,23 +1686,23 @@ function DashboardPage() {
               BOTTOM CAREER PROGRESS
           ====================================================== */}
 
-          <section className="mt-7 overflow-hidden rounded-[30px] border border-emerald-100 bg-gradient-to-r from-white via-[#f6fffb] to-[#e0f8ed] p-7 shadow-[0_18px_60px_rgba(16,65,48,0.05)] sm:p-9">
+          <section className="mt-7 overflow-hidden rounded-[30px] border border-emerald-100 bg-gradient-to-r from-white via-[#f6fffb] to-[#e0f8ed] p-7 shadow-[0_18px_60px_rgba(16,65,48,0.05)] sm:p-9 dark:border-[#27352f] dark:from-[#151c19] dark:via-[#17221f] dark:to-[#182723]">
             <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-center">
               <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-emerald-600 shadow-sm dark:bg-[#1f2824] dark:text-emerald-400">
                   <CheckCircle2 size={21} />
                 </div>
 
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-600">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-600 dark:text-emerald-400">
                     Keep moving
                   </p>
 
-                  <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#07152d]">
+                  <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#07152d] dark:text-[#f1f3f1]">
                     Your next opportunity starts with your next action.
                   </h2>
 
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
                     Review your pipeline, prepare for interviews and keep
                     every opportunity moving forward.
                   </p>

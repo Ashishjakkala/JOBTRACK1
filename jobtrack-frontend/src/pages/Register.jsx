@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   ArrowLeft,
@@ -13,7 +14,17 @@ import {
 import Logo from "../components/Logo";
 import client from "../api/client";
 
-function Register({ onRegistered, onBackToLogin }) {
+function Register({ onRegistered, onBackToLogin, onLanding }) {
+  const navigate = useNavigate();
+
+  const handleGoLanding = () => {
+    if (onLanding) {
+      onLanding();
+    } else {
+      navigate("/landing");
+    }
+  };
+
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",
@@ -218,7 +229,20 @@ function Register({ onRegistered, onBackToLogin }) {
                 LOGO
             ================================================= */}
 
-            <div className="relative z-10 flex items-center gap-3">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleGoLanding}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleGoLanding();
+                }
+              }}
+              className="relative z-10 flex items-center gap-3 cursor-pointer transition hover:opacity-85 select-none"
+              title="Go to JobTrack Landing Page"
+              aria-label="Go to JobTrack Landing Page"
+            >
 
               <Logo
                 size={48}
@@ -456,13 +480,28 @@ function Register({ onRegistered, onBackToLogin }) {
             ================================================= */}
 
             <div
+              role="button"
+              tabIndex={0}
+              onClick={handleGoLanding}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleGoLanding();
+                }
+              }}
               className="
                 lg:hidden
                 flex
                 items-center
                 gap-3
                 mb-10
+                cursor-pointer
+                transition
+                hover:opacity-85
+                select-none
               "
+              title="Go to JobTrack Landing Page"
+              aria-label="Go to JobTrack Landing Page"
             >
 
               <Logo
