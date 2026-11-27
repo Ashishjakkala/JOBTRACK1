@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Search,
   MapPin,
@@ -79,6 +79,10 @@ function DiscoveryPage({ onTracked }) {
   const [interestLocations, setInterestLocations] = useState([""]);
   const [interestWorkType, setInterestWorkType] = useState("full-time");
   const [savingInterests, setSavingInterests] = useState(false);
+
+  // Every discovery request gets a sequence number. If the user changes
+  // filters quickly, an older response must never overwrite the newest one.
+  const discoveryRequestIdRef = useRef(0);
 
   const INTEREST_STORAGE_KEY = "jobtrack_interests";
   const ONBOARDING_COMPLETED_KEY =
@@ -525,10 +529,26 @@ function DiscoveryPage({ onTracked }) {
     return true;
   };
 
-  // Filtering is performed by the backend so selecting a filter fetches
-  // matching jobs from Adzuna instead of filtering only the currently loaded
-  // page in the browser.
-  const getFilteredResults = (jobs) => dedupeJobs(jobs);
+  // The backend performs the real Adzuna filtering. We also apply a
+  // lightweight client-side safety check so stale/over-broad responses can
+  // never make a selected filter appear to do nothing.
+  const getFilteredResults = (jobs) => {
+    let filtered = dedupeJobs(jobs);
+
+    if (experienceFilter !== "all") {
+      filtered = filtered.filter((job) =>
+        matchesExperienceFilter(job, experienceFilter)
+      );
+    }
+
+    if (postedFilter !== "any") {
+      filtered = filtered.filter((job) =>
+        isWithinPostedWindow(job, postedFilter)
+      );
+    }
+
+    return filtered;
+  };
 
   const loadRecommendedJobsFromLocalPreferences = async (
     preferences,
@@ -556,6 +576,8 @@ function DiscoveryPage({ onTracked }) {
     setSearched(true);
     setError("");
 
+    const requestId = ++discoveryRequestIdRef.current;
+
     try {
       const response = await client.get("/jobs/recommended/", {
         params: {
@@ -564,6 +586,11 @@ function DiscoveryPage({ onTracked }) {
           experience,
         },
       });
+
+      // Ignore a late response from an older filter/search request.
+      if (requestId !== discoveryRequestIdRef.current) {
+        return;
+      }
 
       const data = response.data || {};
 
@@ -605,6 +632,8 @@ function DiscoveryPage({ onTracked }) {
     setSearched(true);
     setError("");
 
+    const requestId = ++discoveryRequestIdRef.current;
+
     try {
       const res = await client.get("/jobs/recommended/", {
         params: {
@@ -613,6 +642,12 @@ function DiscoveryPage({ onTracked }) {
           experience,
         },
       });
+
+      // Ignore a late response from an older filter/search request.
+      if (requestId !== discoveryRequestIdRef.current) {
+        return;
+      }
+
       const data = res.data || {};
 
       if (data.onboarding_required) {
@@ -645,7 +680,9 @@ function DiscoveryPage({ onTracked }) {
 
               await loadRecommendedJobsFromLocalPreferences(
                 preferences,
-                page
+                page,
+                postedFilter,
+                experienceFilter
               );
               return;
             }
@@ -704,7 +741,9 @@ function DiscoveryPage({ onTracked }) {
             const preferences = JSON.parse(saved);
             await loadRecommendedJobsFromLocalPreferences(
               preferences,
-              page
+              page,
+              postedFilter,
+              experienceFilter
             );
             return;
           } catch {
@@ -843,6 +882,8 @@ function DiscoveryPage({ onTracked }) {
     setSearched(true);
     setCurrentPage(page);
 
+    const requestId = ++discoveryRequestIdRef.current;
+
     client
       .get("/jobs/search/", {
         params: {
@@ -855,15 +896,23 @@ function DiscoveryPage({ onTracked }) {
         },
       })
       .then((res) => {
+        // If another search/filter request started after this one,
+        // discard this response instead of replacing the newer results.
+        if (requestId !== discoveryRequestIdRef.current) {
+          return;
+        }
+
         const data = res.data || {};
 
-        setResults(
-          dedupeJobs(
-            Array.isArray(data.results)
-              ? data.results
-              : []
-          )
-        );
+        const normalizedResults = (
+          Array.isArray(data.results) ? data.results : []
+        ).map((job) => ({
+          ...job,
+          description: String(job?.description || "").trim(),
+        }));
+
+        setResults(dedupeJobs(normalizedResults));
+
         setHasNextPage(
           Boolean(
             data.has_next ??
@@ -871,17 +920,23 @@ function DiscoveryPage({ onTracked }) {
             false
           )
         );
+
         setTotalAvailable(
           Number(
-            data.total_available ||
-            data.count ||
+            data.total_available ??
+            data.count ??
             0
           )
         );
       })
       .catch((err) => {
+        if (requestId !== discoveryRequestIdRef.current) {
+          return;
+        }
+
         setError(
           err?.response?.data?.error ||
+            err?.response?.data?.detail ||
             "Could not fetch jobs. Please try again."
         );
         setResults([]);
@@ -889,7 +944,9 @@ function DiscoveryPage({ onTracked }) {
         setTotalAvailable(0);
       })
       .finally(() => {
-        setLoading(false);
+        if (requestId === discoveryRequestIdRef.current) {
+          setLoading(false);
+        }
       });
   };
 
@@ -905,12 +962,18 @@ function DiscoveryPage({ onTracked }) {
         query.trim(),
         location.trim(),
         interestWorkType,
-        nextPage
+        nextPage,
+        postedFilter,
+        experienceFilter
       );
       return;
     }
 
-    loadRecommendedJobs(nextPage);
+    loadRecommendedJobs(
+      nextPage,
+      postedFilter,
+      experienceFilter
+    );
   };
 
   const handlePreviousPage = () => {
@@ -925,12 +988,18 @@ function DiscoveryPage({ onTracked }) {
         query.trim(),
         location.trim(),
         interestWorkType,
-        previousPage
+        previousPage,
+        postedFilter,
+        experienceFilter
       );
       return;
     }
 
-    loadRecommendedJobs(previousPage);
+    loadRecommendedJobs(
+      previousPage,
+      postedFilter,
+      experienceFilter
+    );
   };
 
 
@@ -947,7 +1016,9 @@ function DiscoveryPage({ onTracked }) {
       query.trim(),
       location.trim(),
       interestWorkType,
-      1
+      1,
+      postedFilter,
+      experienceFilter
     );
   };
 
@@ -1067,8 +1138,30 @@ function DiscoveryPage({ onTracked }) {
   };
 
   const clearDiscoveryFilters = () => {
-    setPostedFilter("any");
-    setExperienceFilter("all");
+    const nextPosted = "any";
+    const nextExperience = "all";
+
+    setPostedFilter(nextPosted);
+    setExperienceFilter(nextExperience);
+    setCurrentPage(1);
+
+    // Clearing filters must also fetch fresh unfiltered results.
+    if (query.trim()) {
+      runSearch(
+        query.trim(),
+        location.trim(),
+        interestWorkType,
+        1,
+        nextPosted,
+        nextExperience
+      );
+    } else {
+      loadRecommendedJobs(
+        1,
+        nextPosted,
+        nextExperience
+      );
+    }
   };
 
   const activeFilterCount =

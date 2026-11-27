@@ -1,0 +1,44 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+venv/
+venv_old/
+**/venv/
+**/venv_old/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local databases and backups
+*.sqlite3
+*.sqlite3-journal
+sqlite_data.json
+
+# Django uploaded media
+jobtrack-backend/media/
+
+# Playwright generated data
+.jobtrack_playwright/
+
+# Node dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Test and editor files
+.pytest_cache/
+.coverage
+.vscode/
+.idea/
+
+# Celery generated scheduler files
+jobtrack-backend/celerybeat-schedule*
+# Downloaded project archive
+/jobtrack-frontend.zip

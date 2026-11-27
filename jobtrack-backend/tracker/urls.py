@@ -1,5 +1,5 @@
 from rest_framework.routers import DefaultRouter
-from django.urls import path
+from django.urls import path, include
 
 from .views import (
     ApplicationViewSet,
@@ -597,6 +597,10 @@ urlpatterns = [
         "admin/ai-analytics/",
         admin_ai_analytics,
         name="admin-ai-analytics"
+    ),
+    path(
+        "agent/",
+        include("tracker.agent_urls"),
     ),
 
 ]

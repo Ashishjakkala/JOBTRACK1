@@ -82,6 +82,7 @@ from .serializers import (
 )
 
 from .tasks import sync_gmail_for_user
+from .services.ai_job_match_service import analyze_job_match
 
 
 User = get_user_model()
@@ -540,9 +541,9 @@ def ai_job_match(request):
     """
     Analyze a job against one of the authenticated user's saved resumes.
 
-    The overall score is deliberately calculated by the backend from the
-    component scores returned by Gemini, using transparent fixed weights:
-    skills 35%, experience 25%, projects 20%, education 10%, keywords 10%.
+    The actual AI matching logic lives in the reusable
+    ``analyze_job_match`` service so the existing Job Match API and the
+    future AI Job Agent use the exact same matching engine.
     """
 
     resume_id = request.data.get("resume_id")
@@ -552,6 +553,10 @@ def ai_job_match(request):
     job_url = str(request.data.get("job_url", "")).strip()
     location = str(request.data.get("location", "")).strip()
     application_id = request.data.get("application_id")
+
+    # ------------------------------------------------------------
+    # REQUEST VALIDATION
+    # ------------------------------------------------------------
 
     if not resume_id:
         return Response(
@@ -571,6 +576,7 @@ def ai_job_match(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    # Keep the same ownership protection the original endpoint had.
     resume = get_object_or_404(
         Resume,
         id=resume_id,
@@ -585,162 +591,43 @@ def ai_job_match(request):
             user=request.user,
         )
 
-    resume_json = json.dumps(
-        resume.data or {},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )[:30000]
-
-    prompt = f"""
-You are JobTrack AI, an evidence-based career matching engine.
-
-Compare the candidate's resume with the target job.
-
-Do not invent candidate facts. Do not assume a skill just because it is
-common for the role. Use only evidence present in the resume.
-
-Return ONLY valid JSON with exactly this structure:
-{{
-  "skills_score": 0,
-  "experience_score": 0,
-  "projects_score": 0,
-  "education_score": 0,
-  "keyword_score": 0,
-  "matched_skills": ["Python"],
-  "missing_skills": ["Kubernetes"],
-  "important_requirements": [
-    {{"requirement": "Django", "matched": true, "evidence": "Resume evidence"}}
-  ],
-  "strengths": ["..."],
-  "concerns": ["..."],
-  "recommendation_reason": "Evidence-based explanation of whether the candidate should apply."
-}}
-
-Scoring guidance:
-- skills_score: how strongly the candidate's demonstrated skills match the job.
-- experience_score: relevance of demonstrated professional/internship experience.
-- projects_score: relevance of demonstrated projects.
-- education_score: fit of education requirements.
-- keyword_score: meaningful overlap of important job terminology.
-- Every score must be an integer from 0 to 100.
-- Missing skills means important requirements not clearly supported by the resume.
-- matched_skills must be supported by the resume.
-- Keep matched_skills and missing_skills concise.
-- Keep important_requirements to at most 12 items.
-- Keep strengths and concerns to at most 8 items each.
-- Never manufacture years of experience, metrics, employers, certifications, technologies, or responsibilities.
-
-RESUME JSON:
-{resume_json}
-
-JOB TITLE:
-{job_title}
-
-COMPANY:
-{company}
-
-JOB DESCRIPTION:
-{job_description}
-"""
+    # ------------------------------------------------------------
+    # REUSABLE AI JOB MATCH SERVICE
+    # ------------------------------------------------------------
 
     try:
-        response = client.models.generate_content(
-            model="gemini-3.6-flash",
-            contents=prompt,
+        record = analyze_job_match(
+            user=request.user,
+            resume_id=resume.id,
+            job_title=job_title,
+            company=company,
+            job_description=job_description,
+            job_url=job_url,
+            location=location,
+            application=application,
         )
-        analysis = json.loads(_clean_gemini_json(response.text))
-    except json.JSONDecodeError as exc:
+
+    except ValueError as exc:
         return Response(
-            {"detail": "Gemini returned invalid Job Match JSON.", "details": str(exc)},
-            status=status.HTTP_502_BAD_GATEWAY,
+            {"detail": str(exc)},
+            status=status.HTTP_400_BAD_REQUEST,
         )
-    except Exception as exc:
+
+    except RuntimeError as exc:
+        message = str(exc)
+
+        if "invalid Job Match JSON" in message:
+            return Response(
+                {"detail": message},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
         print("AI JOB MATCH ERROR:", repr(exc))
+
         return Response(
-            {"detail": "AI Job Match is temporarily unavailable. Check the Gemini API configuration."},
+            {"detail": message},
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
-
-    def safe_score(key):
-        try:
-            return max(0, min(100, int(analysis.get(key, 0))))
-        except (TypeError, ValueError):
-            return 0
-
-    skills_score = safe_score("skills_score")
-    experience_score = safe_score("experience_score")
-    projects_score = safe_score("projects_score")
-    education_score = safe_score("education_score")
-    keyword_score = safe_score("keyword_score")
-
-    overall_score = round(
-        skills_score * 0.35
-        + experience_score * 0.25
-        + projects_score * 0.20
-        + education_score * 0.10
-        + keyword_score * 0.10
-    )
-
-    if overall_score >= 80:
-        recommendation = "strongly_apply"
-    elif overall_score >= 65:
-        recommendation = "apply"
-    elif overall_score >= 50:
-        recommendation = "consider"
-    else:
-        recommendation = "low_match"
-
-    score_explanation = (
-        "Overall score = Skills 35% + Experience 25% + Projects 20% + "
-        "Education 10% + Keyword relevance 10%. "
-        f"Using your component scores ({skills_score}, {experience_score}, "
-        f"{projects_score}, {education_score}, {keyword_score}) produces "
-        f"{overall_score}%."
-    )
-
-    matched_skills = analysis.get("matched_skills", [])
-    missing_skills = analysis.get("missing_skills", [])
-    important_requirements = analysis.get("important_requirements", [])
-    strengths = analysis.get("strengths", [])
-    concerns = analysis.get("concerns", [])
-
-    if not isinstance(matched_skills, list):
-        matched_skills = []
-    if not isinstance(missing_skills, list):
-        missing_skills = []
-    if not isinstance(important_requirements, list):
-        important_requirements = []
-    if not isinstance(strengths, list):
-        strengths = []
-    if not isinstance(concerns, list):
-        concerns = []
-
-    record = JobMatchAnalysis.objects.create(
-        user=request.user,
-        resume=resume,
-        application=application,
-        job_title=job_title,
-        company=company,
-        job_description=job_description,
-        job_url=job_url,
-        location=location,
-        overall_score=overall_score,
-        skills_score=skills_score,
-        experience_score=experience_score,
-        projects_score=projects_score,
-        education_score=education_score,
-        keyword_score=keyword_score,
-        matched_skills=matched_skills[:20],
-        missing_skills=missing_skills[:20],
-        important_requirements=important_requirements[:12],
-        strengths=strengths[:8],
-        concerns=concerns[:8],
-        recommendation=recommendation,
-        recommendation_reason=str(
-            analysis.get("recommendation_reason", "")
-        )[:5000],
-        score_explanation=score_explanation,
-    )
 
     return Response(
         JobMatchAnalysisSerializer(record).data,
@@ -2669,6 +2556,31 @@ def job_search(request):
             "url":
                 job.get(
                     "redirect_url"
+                ),
+
+            # Keep the complete Adzuna description in the search response.
+            # The frontend uses this same description for AI Job Match.
+            "description":
+                job.get(
+                    "description",
+                    ""
+                ) or "",
+
+            # Preserve useful metadata for the existing discovery filters
+            # and future search functionality without changing the response
+            # shape used by existing fields.
+            "created":
+                job.get(
+                    "created"
+                ),
+
+            "category":
+                job.get(
+                    "category",
+                    {}
+                ).get(
+                    "label",
+                    ""
                 ),
         })
 
@@ -8269,6 +8181,7 @@ def admin_settings(request):
             "user_management": {
                 "allow_new_registrations": settings.allow_new_registrations,
                 "activate_new_accounts": settings.activate_new_accounts,
+                "auto_apply_enabled": settings.auto_apply_enabled,
             },
 
             "subscriptions": {
@@ -8344,6 +8257,12 @@ def admin_settings(request):
         if not isinstance(value, bool):
             return Response({"detail": "activate_new_accounts must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
         settings.activate_new_accounts = value
+
+    if "auto_apply_enabled" in user_management:
+        value = user_management["auto_apply_enabled"]
+        if not isinstance(value, bool):
+            return Response({"detail": "auto_apply_enabled must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+        settings.auto_apply_enabled = value
 
     # --------------------------------------------------------
     # SUBSCRIPTIONS

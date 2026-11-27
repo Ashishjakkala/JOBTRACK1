@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import client from "../api/client";
+import "./JobTrackAIPopup.css";
 
 import {
   Search,
@@ -24,6 +26,11 @@ import {
   Link2,
   Sun,
   Moon,
+  RefreshCw,
+  Target,
+  Clock3,
+  MapPin,
+  CheckCircle2,
 } from "lucide-react";
 
 /* =========================================================
@@ -479,6 +486,23 @@ const getSearchHistory = () => {
 
 
 /* =========================================================
+   JOBTRACK AI ICON
+   ========================================================= */
+
+function JobTrackAIIcon({ size = 24, className = "" }) {
+  return (
+    <img
+      src="/jobtrack-ai-icon.png"
+      alt=""
+      aria-hidden="true"
+      className={className}
+      style={{ width: size, height: size, objectFit: "contain", display: "block" }}
+    />
+  );
+}
+
+
+/* =========================================================
    TOPBAR
    ========================================================= */
 
@@ -509,6 +533,19 @@ function Topbar({ user: userProp, onLogout }) {
   const [profilePhoto, setProfilePhoto] = useState("");
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
+
+  /* =========================================================
+     AI AGENT
+     ========================================================= */
+
+  const [aiAgentOpen, setAiAgentOpen] = useState(false);
+  const [aiAgent, setAiAgent] = useState(null);
+  const [aiApplications, setAiApplications] = useState([]);
+  const [aiResumes, setAiResumes] = useState([]);
+  const [aiResumeSaving, setAiResumeSaving] = useState(false);
+  const [aiAgentLoading, setAiAgentLoading] = useState(false);
+  const [aiAgentRunning, setAiAgentRunning] = useState(false);
+  const [aiAgentError, setAiAgentError] = useState("");
 
 
   /* =========================================================
@@ -541,6 +578,11 @@ function Topbar({ user: userProp, onLogout }) {
   const isAdmin =
     user?.is_staff === true ||
     user?.is_superuser === true;
+
+  // The backend exposes the administrator's platform-level Auto-Apply switch
+  // through /agent/. Default to enabled until the real value is loaded.
+  const platformAutoApplyEnabled =
+    aiAgent?.platform_auto_apply_enabled !== false;
 
   // Each account and role gets its own search history.
   // This prevents an admin's searches from appearing in a normal user's
@@ -1033,6 +1075,8 @@ function Topbar({ user: userProp, onLogout }) {
         setProfileOpen(false);
 
         setNotificationsOpen(false);
+
+        setAiAgentOpen(false);
       }
     };
 
@@ -1051,6 +1095,399 @@ function Topbar({ user: userProp, onLogout }) {
     };
   }, []);
 
+
+  /* =========================================================
+     JOBTRACK AI AUTO-APPLY
+     ========================================================= */
+
+  const fetchAIAgent = async () => {
+    const token = localStorage.getItem("access");
+
+    if (!token) {
+      setAiAgent(null);
+      setAiApplications([]);
+      return;
+    }
+
+    setAiAgentLoading(true);
+    setAiAgentError("");
+
+    try {
+      const [agentResponse, applicationsResponse, resumesResponse] =
+        await Promise.all([
+          client.get("/agent/"),
+          client.get("/agent/applications/"),
+          client.get("/agent/resumes/"),
+        ]);
+
+      const agentData =
+        agentResponse?.data?.agent ||
+        agentResponse?.data ||
+        {};
+
+      const resumeData = resumesResponse?.data || {};
+      const resumeList = Array.isArray(resumeData)
+        ? resumeData
+        : Array.isArray(resumeData.resumes)
+          ? resumeData.resumes
+          : [];
+
+      const selectedResumeId = Number(resumeData.selected_resume_id || 0);
+      const selectedResume =
+        resumeList.find((resume) => Number(resume?.id) === selectedResumeId) ||
+        null;
+
+      if (!agentData.selected_resume && selectedResume) {
+        agentData.selected_resume = {
+          id: selectedResume.id,
+          title: selectedResume.title,
+          updated_at: selectedResume.updated_at,
+        };
+      }
+
+      setAiAgent(agentData);
+
+      const data = applicationsResponse?.data || {};
+      const applications = Array.isArray(data)
+        ? data
+        : Array.isArray(data.applications)
+          ? data.applications
+          : Array.isArray(data.results)
+            ? data.results
+            : Array.isArray(data.jobs)
+              ? data.jobs
+              : [];
+
+      setAiApplications(applications);
+
+      setAiResumes(resumeList);
+    } catch (error) {
+      console.error("Failed to load JobTrack AI:", error);
+
+      setAiAgentError(
+        error?.response?.data?.detail ||
+        error?.response?.data?.message ||
+        "Unable to load the AI Agent."
+      );
+    } finally {
+      setAiAgentLoading(false);
+    }
+  };
+
+  const runAIAgent = async () => {
+    if (aiAgentRunning) {
+      return;
+    }
+
+    if (!platformAutoApplyEnabled) {
+      setAiAgentError(
+        "Auto-Apply is disabled by the JobTrack administrator."
+      );
+      return;
+    }
+
+    setAiAgentRunning(true);
+    setAiAgentError("");
+
+    try {
+      // Opening the AI icon is the single entry point for autonomous mode.
+      await client.patch("/agent/update/", {
+        enabled: true,
+        auto_apply_enabled: true,
+      });
+
+      const response = await client.post("/agent/run/");
+
+      // /agent/run/ performs discovery + AI matching.
+      const data = response?.data || {};
+
+      if (data.agent) {
+        setAiAgent(data.agent);
+      }
+
+      if (Array.isArray(data.jobs)) {
+        setAiApplications(data.jobs);
+      } else {
+        await fetchAIAgent();
+      }
+
+      // Auto-Apply is a second explicit stage: only qualifying
+      // jobs (match >= threshold) are handed to the browser executor.
+      // The executor marks a job as `applied` only after it detects
+      // a real submission confirmation.
+      try {
+        const executionResponse = await client.post("/agent/auto-apply/");
+        const executionData = executionResponse?.data || {};
+        if (Array.isArray(executionData.results)) {
+          await fetchAIAgent();
+        }
+      } catch (executionError) {
+        console.error("Auto-Apply execution failed:", executionError);
+        setAiAgentError(
+          executionError?.response?.data?.detail ||
+          executionError?.response?.data?.message ||
+          "Auto-Apply could not execute the qualifying applications."
+        );
+      }
+    } catch (error) {
+      console.error("JobTrack AI run failed:", error);
+
+      setAiAgentError(
+        error?.response?.data?.detail ||
+        error?.response?.data?.message ||
+        "JobTrack AI could not complete the automatic run."
+      );
+
+      // Still load whatever was already completed.
+      await fetchAIAgent().catch(() => {});
+    } finally {
+      setAiAgentRunning(false);
+    }
+  };
+
+  const handleAIAgentClick = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    setProfileOpen(false);
+    setNotificationsOpen(false);
+    setSearchFocused(false);
+
+    setAiAgentOpen((previous) => !previous);
+  };
+
+  // Load the existing state whenever the single popup opens.
+  useEffect(() => {
+    if (!aiAgentOpen) {
+      return;
+    }
+
+    fetchAIAgent();
+  }, [aiAgentOpen]);
+
+
+  const handleAIResumeChange = async (event) => {
+    const nextResumeId = Number(event?.target?.value || 0);
+    if (!nextResumeId || aiResumeSaving) {
+      return;
+    }
+
+    setAiResumeSaving(true);
+    setAiAgentError("");
+
+    try {
+      const response = await client.patch("/agent/update/", {
+        selected_resume_id: nextResumeId,
+      });
+
+      const updatedAgent =
+        response?.data?.agent ||
+        response?.data ||
+        aiAgent ||
+        {};
+
+      setAiAgent(updatedAgent);
+
+      // Resume changes invalidate the previous recommendation set. If
+      // Auto-Apply is ON, immediately start a completely fresh pipeline:
+      // selected resume -> fresh Adzuna discovery -> AI matching -> Auto-Apply.
+      // This prevents the old resume's jobs/scores from remaining on screen.
+      if (
+        platformAutoApplyEnabled &&
+        (aiAutoApplyEnabled || updatedAgent?.auto_apply_enabled)
+      ) {
+        // Never leave recommendations from the previous resume visible while
+        // the new resume is being evaluated.
+        setAiApplications([]);
+        setAiAgentRunning(true);
+        try {
+          const runResponse = await client.post("/agent/run/");
+          const runData = runResponse?.data || {};
+
+          if (runData.agent) {
+            setAiAgent(runData.agent);
+          }
+          if (Array.isArray(runData.jobs)) {
+            setAiApplications(runData.jobs);
+          }
+
+          // Only submit jobs that passed the 75%+ recommendation gate.
+          await client.post("/agent/auto-apply/");
+        } catch (runError) {
+          console.error("Fresh resume-driven AI run failed:", runError);
+          setAiAgentError(
+            runError?.response?.data?.detail ||
+            runError?.response?.data?.message ||
+            "The new resume was saved, but JobTrack AI could not complete the fresh job search."
+          );
+        } finally {
+          await fetchAIAgent().catch(() => {});
+          setAiAgentRunning(false);
+        }
+      } else {
+        await fetchAIAgent();
+      }
+    } catch (error) {
+      console.error("Could not change AI Agent resume:", error);
+      setAiAgentError(
+        error?.response?.data?.detail ||
+        error?.response?.data?.message ||
+        "Could not change the resume used by JobTrack AI."
+      );
+    } finally {
+      setAiResumeSaving(false);
+    }
+  };
+
+
+  const toggleAIAutoApply = async () => {
+    if (aiAgentRunning) {
+      return;
+    }
+
+    if (!platformAutoApplyEnabled) {
+      setAiAgentError(
+        "Auto-Apply is disabled by the JobTrack administrator."
+      );
+      return;
+    }
+
+    const nextValue = !aiAutoApplyEnabled;
+    setAiAgentError("");
+
+    try {
+      const response = await client.patch("/agent/update/", {
+        // Keep the Agent itself enabled so it can discover jobs even when
+        // Auto-Apply is OFF. Auto-Apply controls submission only.
+        enabled: true,
+        auto_apply_enabled: nextValue,
+      });
+
+      const updatedAgent =
+        response?.data?.agent ||
+        response?.data ||
+        {
+          ...(aiAgent || {}),
+          enabled: true,
+          auto_apply_enabled: nextValue,
+        };
+
+      setAiAgent(updatedAgent);
+
+      if (nextValue) {
+        // ON is explicit consent to start the autonomous pipeline.
+        await runAIAgent();
+      }
+    } catch (error) {
+      console.error("Could not update Auto-Apply:", error);
+      setAiAgentError(
+        error?.response?.data?.detail ||
+        error?.response?.data?.message ||
+        "Could not update Auto-Apply."
+      );
+    }
+  };
+
+  const aiMinimumScore =
+    aiAgent?.minimum_match_score ?? 75;
+
+  const aiDailyLimit =
+    aiAgent?.daily_application_limit ?? 5;
+
+  const aiEnabled =
+    aiAgent?.enabled === true;
+
+  const aiAutoApplyEnabled =
+    platformAutoApplyEnabled &&
+    aiAgent?.auto_apply_enabled === true;
+
+  const aiTargetRoles =
+    Array.isArray(aiAgent?.target_roles)
+      ? aiAgent.target_roles
+      : [];
+
+  const aiLocations =
+    Array.isArray(aiAgent?.locations)
+      ? aiAgent.locations
+      : [];
+
+  const aiSelectedResumeId =
+    Number(aiAgent?.selected_resume?.id || 0);
+
+  const aiSelectedResume =
+    aiResumes.find((resume) => Number(resume?.id) === aiSelectedResumeId) ||
+    aiResumes.find((resume) => resume?.selected) ||
+    null;
+
+  const isAiAnalyzed = (item) => {
+    const status = String(item?.status || "").toLowerCase();
+    const reason = String(item?.skip_reason || "").toLowerCase();
+    const hasAnalysis = Boolean(item?.match_analysis);
+
+    return (
+      hasAnalysis ||
+      ["recommended", "approved", "preparing", "ready_to_apply", "applied"].includes(status) ||
+      (status === "skipped" && reason.startsWith("ai match score"))
+    );
+  };
+
+  const isAiPending = (item) => {
+    const status = String(item?.status || "discovered").toLowerCase();
+    const reason = String(item?.skip_reason || "").toLowerCase();
+
+    return (
+      status === "discovered" ||
+      reason.startsWith("deferred from ai analysis") ||
+      reason.startsWith("deferred:")
+    );
+  };
+
+  const analyzedApplications =
+    aiApplications.filter(isAiAnalyzed);
+
+  const pendingApplications =
+    aiApplications.filter(isAiPending);
+
+  const aiStrongMatches =
+    analyzedApplications.filter(
+      (item) =>
+        Number(item?.match_score || 0) >=
+        Number(aiMinimumScore)
+    ).length;
+
+  const aiAppliedCount =
+    aiApplications.filter(
+      (item) => String(item?.status || "").toLowerCase() === "applied"
+    ).length;
+
+  const aiReadyCount =
+    aiApplications.filter((item) => {
+      const status = String(item?.status || "").toLowerCase();
+      return (
+        Number(item?.match_score || 0) >= Number(aiMinimumScore) &&
+        ["recommended", "approved", "preparing", "ready_to_apply"].includes(status)
+      );
+    }).length;
+
+  const aiSkippedCount =
+    analyzedApplications.filter(
+      (item) => String(item?.status || "").toLowerCase() === "skipped"
+    ).length;
+
+  const aiAnalyzedCount = analyzedApplications.length;
+  const aiPendingCount = pendingApplications.length;
+
+  const aiQueueApplications = [...aiApplications].sort((a, b) => {
+    const aPending = isAiPending(a);
+    const bPending = isAiPending(b);
+    if (aPending !== bPending) return aPending ? 1 : -1;
+
+    const aScore = Number(a?.match_score || 0);
+    const bScore = Number(b?.match_score || 0);
+    if (aScore !== bScore) return bScore - aScore;
+
+    return Number(b?.id || 0) - Number(a?.id || 0);
+  });
 
   /* =========================================================
      NOTIFICATION API
@@ -1494,6 +1931,9 @@ function Topbar({ user: userProp, onLogout }) {
   return (
     <header className="topbar">
 
+
+
+
       {/* =====================================================
           GLOBAL SEARCH
           ===================================================== */}
@@ -1768,6 +2208,491 @@ function Topbar({ user: userProp, onLogout }) {
           )}
         </button>
 
+
+        {!isAdmin && (
+          <>
+            {/* ===================================================
+                JOBTRACK AI ASSISTANT
+                =================================================== */}
+
+            <button
+          type="button"
+          data-testid="jobtrack-ai-button"
+          className={
+            aiAgentOpen
+              ? "topbar-ai-button topbar-ai-button-active"
+              : "topbar-ai-button"
+          }
+          aria-label="JobTrack AI Assistant"
+          aria-expanded={aiAgentOpen}
+          title="JobTrack AI Assistant"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            handleAIAgentClick(event);
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          style={{
+            position: "relative",
+            zIndex: 10000,
+            pointerEvents: "auto",
+            cursor: "pointer",
+            touchAction: "manipulation",
+          }}
+        >
+          <span style={{ pointerEvents: "none", display: "flex" }}>
+            <JobTrackAIIcon size={27} />
+          </span>
+        </button>
+
+        {aiAgentOpen && createPortal(
+          <div
+            className="jt-ai-overlay"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setAiAgentOpen(false);
+              }
+            }}
+          >
+            <section
+              className="jt-ai-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="jt-ai-title"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <div className="jt-ai-hero">
+                <div className="jt-ai-hero-left">
+                  <div className="jt-ai-hero-icon">
+                    <JobTrackAIIcon size={38} />
+                  </div>
+                  <div>
+                    <div className="jt-ai-eyebrow">JOBTRACK AI</div>
+                    <h2 id="jt-ai-title">Auto-Apply Jobs</h2>
+                    <p>
+                      JobTrack finds the right opportunities, scores them against
+                      your resume and handles the application workflow for you.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="jt-ai-hero-actions">
+                  <button
+                    type="button"
+                    className={
+                      aiAutoApplyEnabled
+                        ? "jt-ai-auto-toggle jt-ai-auto-toggle-on"
+                        : "jt-ai-auto-toggle"
+                    }
+                    onClick={toggleAIAutoApply}
+                    aria-pressed={aiAutoApplyEnabled}
+                    disabled={aiAgentRunning || !platformAutoApplyEnabled}
+                    title={
+                      platformAutoApplyEnabled
+                        ? "Toggle Auto-Apply"
+                        : "Auto-Apply is disabled by the administrator"
+                    }
+                  >
+                    <span className="jt-ai-toggle-track">
+                      <span className="jt-ai-toggle-thumb" />
+                    </span>
+                    <span>
+                      <strong>Auto-Apply</strong>
+                      <small>
+                        {!platformAutoApplyEnabled
+                          ? "DISABLED"
+                          : aiAutoApplyEnabled
+                            ? "ON"
+                            : "OFF"}
+                      </small>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="jt-ai-close"
+                    onClick={() => setAiAgentOpen(false)}
+                    aria-label="Close JobTrack AI"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+              </div>
+
+              {aiAgentError && (
+                <div className="jt-ai-error" role="alert">
+                  {aiAgentError}
+                </div>
+              )}
+
+              <div className="jt-ai-body">
+                <div className="jt-ai-control-card">
+                  <div className="jt-ai-control-copy">
+                    <div className={aiEnabled ? "jt-ai-live-indicator active" : "jt-ai-live-indicator"}>
+                      <span />
+                      {aiAgentRunning
+                        ? "AI Agent is working"
+                        : aiEnabled
+                          ? "Auto-Apply is active"
+                          : "Auto-Apply is paused"}
+                    </div>
+
+                    <h3>
+                      {aiAgentRunning
+                        ? "Finding and preparing your best jobs…"
+                        : aiAppliedCount > 0
+                          ? `${aiAppliedCount} application${aiAppliedCount === 1 ? "" : "s"} handled`
+                          : "Your job search is ready"}
+                    </h3>
+
+                    <p>
+                      {aiAgentRunning
+                        ? "Searching your saved roles and locations, comparing each job with your resume, and preparing qualifying applications."
+                        : `Only jobs meeting your ${aiMinimumScore}% match threshold are eligible. Your daily application limit is ${aiDailyLimit}.`}
+                    </p>
+                  </div>
+
+                  <div className="jt-ai-control-stats">
+                    <div>
+                      <strong>{aiMinimumScore}%</strong>
+                      <span>minimum match</span>
+                    </div>
+                    <div>
+                      <strong>{aiDailyLimit}</strong>
+                      <span>daily applications</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="jt-ai-summary-grid">
+                  <div className="jt-ai-summary-card">
+                    <span>Jobs analyzed</span>
+                    <strong>{aiAnalyzedCount}</strong>
+                  </div>
+                  <div className="jt-ai-summary-card">
+                    <span>AI pending</span>
+                    <strong>{aiPendingCount}</strong>
+                  </div>
+                  <div className="jt-ai-summary-card jt-ai-summary-good">
+                    <span>Strong matches</span>
+                    <strong>{aiStrongMatches}</strong>
+                  </div>
+                  <div className="jt-ai-summary-card jt-ai-summary-ready">
+                    <span>Ready / qualifying</span>
+                    <strong>{aiReadyCount}</strong>
+                  </div>
+                  <div className="jt-ai-summary-card jt-ai-summary-applied">
+                    <span>Applied</span>
+                    <strong>{aiAppliedCount}</strong>
+                  </div>
+                </div>
+
+                <div className="jt-ai-workspace">
+                  <div className="jt-ai-workspace-header">
+                    <div>
+                      <div className="jt-ai-section-kicker">APPLICATION QUEUE</div>
+                      <h3>Jobs JobTrack AI is handling</h3>
+                    </div>
+                    <span className="jt-ai-queue-count">
+                      {aiApplications.length} discovered • {aiAnalyzedCount} analyzed • {aiPendingCount} pending
+                    </span>
+                  </div>
+
+                  {aiAgentLoading && aiApplications.length === 0 ? (
+                    <div className="jt-ai-empty-state">
+                      <div className="jt-ai-spinner">
+                        <JobTrackAIIcon size={30} />
+                      </div>
+                      <strong>Loading your AI application queue</strong>
+                      <span>Getting your agent configuration and latest jobs…</span>
+                    </div>
+                  ) : aiApplications.length === 0 ? (
+                    <div className="jt-ai-empty-state">
+                      <div className="jt-ai-empty-icon">
+                        <JobTrackAIIcon size={28} />
+                      </div>
+                      <strong>No jobs in the queue yet</strong>
+                      <span>
+                        JobTrack AI will populate this list as soon as discovery returns opportunities.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="jt-ai-job-list">
+                      {aiQueueApplications.slice(0, 10).map((item) => {
+                        const score = Number(item?.match_score || 0);
+                        const title =
+                          item?.job_title ||
+                          item?.role_title ||
+                          item?.snapshot_role_title ||
+                          "Job opportunity";
+                        const company =
+                          item?.company ||
+                          item?.snapshot_company ||
+                          "Company";
+                        const location =
+                          item?.location ||
+                          item?.snapshot_location ||
+                          "Location";
+                        const rawStatus = String(item?.status || "discovered").toLowerCase();
+                        const pending = isAiPending(item);
+                        const analyzed = isAiAnalyzed(item);
+                        const statusLabel =
+                          rawStatus === "applied"
+                            ? "Applied"
+                            : rawStatus === "ready_to_apply"
+                              ? "Ready to apply"
+                              : rawStatus === "preparing"
+                                ? "Preparing"
+                                : rawStatus === "recommended"
+                                  ? "Qualified"
+                                  : rawStatus === "skipped" && analyzed
+                                    ? "Skipped"
+                                    : rawStatus === "failed"
+                                      ? "Failed"
+                                      : pending
+                                        ? "AI pending"
+                                        : "Analyzing";
+
+                        const strong =
+                          analyzed && score >= Number(aiMinimumScore);
+                        const applied = rawStatus === "applied";
+                        const failed = rawStatus === "failed";
+                        const skipped = rawStatus === "skipped" && analyzed;
+
+                        return (
+                          <article key={item.id} className="jt-ai-job-row">
+                            <div className="jt-ai-job-company">
+                              {String(company).charAt(0).toUpperCase()}
+                            </div>
+
+                            <div className="jt-ai-job-main">
+                              <div className="jt-ai-job-title-line">
+                                <strong title={title}>{title}</strong>
+                                <span
+                                  className={
+                                    failed
+                                      ? "jt-ai-match-badge error"
+                                      : pending
+                                        ? "jt-ai-match-badge pending"
+                                        : strong
+                                          ? "jt-ai-match-badge strong"
+                                          : "jt-ai-match-badge"
+                                  }
+                                  title={
+                                    failed
+                                      ? item?.skip_reason || "AI analysis failed"
+                                      : pending
+                                        ? "This job was discovered but has not been analyzed by AI yet."
+                                        : `${score}% match`
+                                  }
+                                >
+                                  {failed
+                                    ? "AI error"
+                                    : pending
+                                      ? "AI pending"
+                                      : `${score}% match`}
+                                </span>
+                              </div>
+
+                              <span className="jt-ai-company-name">{company}</span>
+
+                              <small>
+                                <MapPin size={12} />
+                                {location}
+                              </small>
+                            </div>
+
+                            <div className="jt-ai-job-action">
+                              <span
+                                className={
+                                  applied
+                                    ? "jt-ai-status applied"
+                                    : failed
+                                      ? "jt-ai-status failed"
+                                      : skipped
+                                        ? "jt-ai-status skipped"
+                                        : strong
+                                          ? "jt-ai-status active"
+                                          : "jt-ai-status"
+                                }
+                              >
+                                {applied ? "✓ " : ""}
+                                {statusLabel}
+                              </span>
+
+                              {item?.application_url && !applied && !skipped && (
+                                <a
+                                  href={item.application_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="jt-ai-job-link"
+                                >
+                                  View
+                                </a>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="jt-ai-resume-card">
+                  <div className="jt-ai-card-heading">
+                    <div className="jt-ai-resume-file-icon">📄</div>
+                    <div>
+                      <strong>Working resume</strong>
+                      <span>Used for AI matching and Auto-Apply</span>
+                    </div>
+                  </div>
+
+                  {aiResumes.length > 0 ? (
+                    <div className="jt-ai-resume-selector-row">
+                      <select
+                        value={aiSelectedResumeId || ""}
+                        onChange={handleAIResumeChange}
+                        disabled={aiResumeSaving || aiAgentRunning}
+                        aria-label="Resume used by JobTrack AI"
+                      >
+                        {!aiSelectedResumeId && (
+                          <option value="">Select a resume</option>
+                        )}
+                        {aiResumes.map((resume) => (
+                          <option key={resume.id} value={resume.id}>
+                            {resume.title || "Untitled resume"}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="jt-ai-resume-saving">
+                        {aiResumeSaving ? "Saving…" : aiSelectedResume ? "Active" : "Choose one"}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="jt-ai-muted">
+                      No saved resumes yet. Create a resume before using Auto-Apply.
+                    </div>
+                  )}
+
+                  {aiSelectedResume && (
+                    <div className="jt-ai-resume-meta">
+                      {aiSelectedResume.original_file_name
+                        ? aiSelectedResume.original_file_name
+                        : "JobTrack Resume Builder"}
+                      {aiSelectedResume.updated_at
+                        ? ` • Updated ${new Date(aiSelectedResume.updated_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`
+                        : ""}
+                    </div>
+                  )}
+                </div>
+
+                <div className="jt-ai-bottom-grid">
+                  <div className="jt-ai-preference-card">
+                    <div className="jt-ai-card-heading">
+                      <JobTrackAIIcon size={17} />
+                      <div>
+                        <strong>Search profile</strong>
+                        <span>Used automatically by the agent</span>
+                      </div>
+                    </div>
+
+                    <div className="jt-ai-preference-columns">
+                      <div>
+                        <label>Target roles</label>
+                        <div className="jt-ai-tags">
+                          {aiTargetRoles.length > 0
+                            ? aiTargetRoles.slice(0, 5).map((role, index) => (
+                                <span key={`${role}-${index}`} className="jt-ai-tag">
+                                  {role}
+                                </span>
+                              ))
+                            : <span className="jt-ai-muted">Saved job preferences</span>}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label>Locations</label>
+                        <div className="jt-ai-tags">
+                          {aiLocations.length > 0
+                            ? aiLocations.slice(0, 5).map((location, index) => (
+                                <span key={`${location}-${index}`} className="jt-ai-tag">
+                                  <MapPin size={11} />
+                                  {location}
+                                </span>
+                              ))
+                            : <span className="jt-ai-muted">Saved job preferences</span>}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="jt-ai-safety-card">
+                    <div className="jt-ai-card-heading">
+                      <CheckCircle2 size={18} />
+                      <div>
+                        <strong>Application rules</strong>
+                        <span>Applied before every decision</span>
+                      </div>
+                    </div>
+
+                    <ul>
+                      <li>Minimum match: <strong>{aiMinimumScore}%</strong></li>
+                      <li>Daily limit: <strong>{aiDailyLimit}</strong></li>
+                      <li>Duplicate applications: <strong>blocked</strong></li>
+                      <li>Existing applications: <strong>skipped</strong></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {!platformAutoApplyEnabled && (
+                <div
+                  className="jt-ai-error"
+                  role="status"
+                  style={{ margin: "0 24px 16px" }}
+                >
+                  Auto-Apply is disabled by the JobTrack administrator. You can
+                  still view your Agent settings, but automatic applications
+                  cannot be submitted until an administrator enables the feature.
+                </div>
+              )}
+
+              <footer className="jt-ai-footer">
+                <div className="jt-ai-footer-left">
+                  <div className="jt-ai-footer-icon">
+                    <JobTrackAIIcon size={19} />
+                  </div>
+                  <div>
+                    <strong>
+                      {aiAgentRunning
+                        ? "JobTrack AI is working for you"
+                        : aiAutoApplyEnabled
+                          ? "Auto-Apply is ON"
+                          : "Auto-Apply is OFF"}
+                    </strong>
+                    <span>
+                      {aiAgentRunning
+                        ? "Discovery and AI matching are running in this popup."
+                        : `${aiSkippedCount} skipped • ${aiStrongMatches} strong matches • ${aiAppliedCount} applied`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="jt-ai-footer-state">
+                  <span className={aiAgentRunning ? "running" : ""} />
+                  {aiAgentRunning ? "Working now" : "Ready"}
+                </div>
+              </footer>
+            </section>
+          </div>,
+          document.body
+        )}
+          </>
+        )}
 
         {/* ===================================================
             NOTIFICATIONS
